@@ -1,0 +1,6 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #f7f8fa; color: #17212f; font: 1rem/1.5 system-ui, sans-serif; }
+header { padding: 1rem clamp(1rem, 5vw, 4rem); background: #fff; border-bottom: 1px solid #dce1e8; font-weight: 700; }
+main { max-width: 72rem; margin: 0 auto; padding: 3rem clamp(1rem, 5vw, 4rem); }
+h1 { margin: 0; font-size: clamp(1.75rem, 4vw, 2.5rem); }
+[role="status"] { color: #4d5b6c; }

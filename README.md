@@ -24,3 +24,7 @@ docker compose build frontend
 ```
 
 For host development with Python 3.12 and Node 20, start PostgreSQL (host port 55432), Redis and MailHog with `docker compose up -d db redis mailhog`. From the repository root, create the backend virtual environment using the Python 3.12 interpreter (`python -m venv backend/.venv` when Python 3.12 is on PATH). From backend, install via `./.venv/Scripts/python.exe -m pip install -r requirements.txt`, run `./.venv/Scripts/python.exe -m alembic upgrade head`, then run `./.venv/Scripts/python.exe -m uvicorn app.main:app --reload`. In a separate PowerShell session from frontend, run `npm ci` and `npm run dev`.
+
+## Foundation verification
+
+The Python 3.12 and Node 20 images built successfully. Standard Compose startup returned HTTP 200 from the API, the frontend health proxy, and MailHog. Ruff and mypy passed in the backend container, and the foundation test suite passed (1 test).

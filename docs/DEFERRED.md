@@ -1,3 +1,3 @@
 # Milestone status
 
-M1 through M9 are pending. The M0 UI displays API connectivity. It has no login, upload, analysis or approval capability. Planned entities and infrastructure are documented under architecture.
+M0 is verified with the standard Docker Compose images. M1 through M9 are pending. Architecture and future work are documented under architecture and in the roadmap.

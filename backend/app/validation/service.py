@@ -2,13 +2,14 @@ from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, delete, func, or_, select
+from sqlalchemy import ColumnElement, and_, delete, func, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.documents.models import Document, DocumentVersion
 from app.extraction.schema import InvoiceFields
 from app.identity.models import Organization
-from app.validation.invoice import InvoiceFacts, validate
+from app.purchasing.models import Vendor
+from app.validation.invoice import InvoiceFacts, normalize, validate, value
 from app.validation.models import DuplicateMatch, InvoiceRecord, ValidationIssue
 
 
@@ -93,6 +94,23 @@ def validate_version(
 ) -> InvoiceRecord:
     organization = db.get_one(Organization, organization_id, with_for_update=True)
     facts: InvoiceFacts = validate(fields, organization.validation_locale)
+    gstin = value(fields.vendor_gstin).upper()
+    vendor_name = normalize(value(fields.vendor_name))
+    vendor = db.scalar(
+        select(Vendor.id)
+        .where(
+            Vendor.organization_id == organization_id,
+            or_(
+                and_(Vendor.gstin == gstin, literal(bool(gstin))),
+                and_(
+                    func.regexp_replace(func.lower(Vendor.name), "[^a-z0-9]+", "", "g")
+                    == vendor_name,
+                    literal(bool(vendor_name)),
+                ),
+            ),
+        )
+        .limit(1)
+    )
     invoice = db.scalar(
         select(InvoiceRecord).where(
             InvoiceRecord.organization_id == organization_id,
@@ -125,6 +143,7 @@ def validate_version(
             severity=issue.severity,
         )
         for issue in facts.issues
+        if vendor is None or issue.code != "vendor_unverified"
     )
     detect(db, invoice, version)
     return invoice

@@ -2,6 +2,8 @@ import { type ChangeEvent, type DragEvent, useCallback, useEffect, useRef, useSt
 
 import { Review } from "./Review";
 import { Metrics } from "./Metrics";
+import { Purchasing } from "./Purchasing";
+import { Matching } from "./Matching";
 
 export type Organization = { id: string; name: string; role: string };
 type DocumentRecord = { id: string; title: string; status: string; created_at: string };
@@ -15,7 +17,7 @@ export function Documents({ organizations, token }: { organizations: Organizatio
   const [selected, setSelected] = useState(organizations[0]?.id ?? "");
   const organization = organizations.find((org) => org.id === selected);
   const [query, setQuery] = useState("");
-  const [view, setView] = useState<"documents" | "analytics" | "audit">("documents");
+  const [view, setView] = useState<"documents" | "analytics" | "audit" | "purchasing">("documents");
   const [statusFilter, setStatusFilter] = useState("");
   const [offset, setOffset] = useState(0);
   const [results, setResults] = useState<Page>();
@@ -195,10 +197,11 @@ export function Documents({ organizations, token }: { organizations: Organizatio
       <nav aria-label="Workspace views">
         <button onClick={() => setView("documents")}>Documents</button>
         <button onClick={() => setView("analytics")}>Analytics</button>
+        <button onClick={() => setView("purchasing")}>Purchasing</button>
         {["org_admin", "super_admin"].includes(organization.role) &&
           <button onClick={() => setView("audit")}>Audit log</button>}
       </nav>
-      {view !== "documents" ? <Metrics section={view} organization={selected} token={token} /> : <>
+      {view === "purchasing" ? <Purchasing organization={selected} token={token} canManage={["org_admin", "finance_manager", "super_admin"].includes(organization.role)} /> : view !== "documents" ? <Metrics section={view} organization={selected} token={token} /> : <>
       <section className="document-layout">
         <div>
           <h2>Documents</h2>
@@ -280,6 +283,7 @@ export function Documents({ organizations, token }: { organizations: Organizatio
                 canApprove={["org_admin", "finance_manager", "super_admin"].includes(organization.role)}
                 updated={() => setRevision((current) => current + 1)} />
             )}
+            <Matching key={active.id} organization={selected} document={active.id} token={token} />
             {canDelete && <button className="delete-document" onClick={remove}>Delete document</button>}
           </div>
         )}

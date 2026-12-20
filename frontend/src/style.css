@@ -26,3 +26,8 @@ select { max-width: 25rem; font: inherit; padding: .5rem .65rem; }
 iframe.preview { height: 55vh; }
 .delete-document { background: #a12424; }
 @media (max-width: 48rem) { .document-layout { grid-template-columns: 1fr; } }
+.metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem; }
+.metrics-grid > div { background: white; padding: .7rem; border: 1px solid #dce1e8; }
+.metrics-grid dd { margin: .3rem 0 0; font-size: 1.2rem; font-weight: 700; }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #dce1e8; overflow-wrap: anywhere; }

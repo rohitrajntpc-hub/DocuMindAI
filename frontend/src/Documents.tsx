@@ -1,6 +1,7 @@
 import { type ChangeEvent, type DragEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { Review } from "./Review";
+import { Metrics } from "./Metrics";
 
 export type Organization = { id: string; name: string; role: string };
 type DocumentRecord = { id: string; title: string; status: string; created_at: string };
@@ -14,6 +15,7 @@ export function Documents({ organizations, token }: { organizations: Organizatio
   const [selected, setSelected] = useState(organizations[0]?.id ?? "");
   const organization = organizations.find((org) => org.id === selected);
   const [query, setQuery] = useState("");
+  const [view, setView] = useState<"documents" | "analytics" | "audit">("documents");
   const [statusFilter, setStatusFilter] = useState("");
   const [offset, setOffset] = useState(0);
   const [results, setResults] = useState<Page>();
@@ -180,6 +182,7 @@ export function Documents({ organizations, token }: { organizations: Organizatio
       <label>Organization
         <select value={selected} onChange={(event) => {
           setSelected(event.currentTarget.value);
+          setView("documents");
           setActive(undefined);
           setOffset(0);
           setError("");
@@ -189,6 +192,13 @@ export function Documents({ organizations, token }: { organizations: Organizatio
           {organizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
         </select>
       </label>
+      <nav aria-label="Workspace views">
+        <button onClick={() => setView("documents")}>Documents</button>
+        <button onClick={() => setView("analytics")}>Analytics</button>
+        {["org_admin", "super_admin"].includes(organization.role) &&
+          <button onClick={() => setView("audit")}>Audit log</button>}
+      </nav>
+      {view !== "documents" ? <Metrics section={view} organization={selected} token={token} /> : <>
       <section className="document-layout">
         <div>
           <h2>Documents</h2>
@@ -276,6 +286,7 @@ export function Documents({ organizations, token }: { organizations: Organizatio
       </section>
       {status && <p role="status">{status}</p>}
       {error && <p role="alert">{error}</p>}
+      </>}
     </>
   );
 }

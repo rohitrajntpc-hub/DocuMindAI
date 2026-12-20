@@ -80,3 +80,13 @@ M3 verification passed six extraction checks in the Tesseract worker and 19 test
 Invoice validation records reasons for arithmetic, date, tax, currency, and GSTIN findings. Duplicate checks compare content and normalized invoice facts within the organization. The GSTIN check digit is checked locally and vendor registration still requires verification. [GSTIN check-digit method](https://gstinapi.in/blog/gstin-format-explained)
 
 Reviewers can compare fields with source evidence, save corrections, and confirm the review. An authorized approver can then approve or reject with a reason. The approval queue filters confirmed documents. Changes and decisions remain in the review history.
+
+## Analytics and demo documents
+
+The Analytics tab uses PostgreSQL records for status totals, monthly activity, duplicate warnings, invoice value by currency, and mean processing time. Organization administrators can filter audit entries by action.
+
+The samples folder contains a synthetic invoice PDF, a rendered PNG, and a degraded scan. Generate new fixtures without changing tenant data using the explicit demo command. Optionally add --seed-email with an existing verified account to create an isolated demo organization for that account.
+
+```powershell
+docker compose exec -T backend python -m scripts.seed_demo --demo --fixtures /tmp/documind-fixtures
+```

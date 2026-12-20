@@ -6,4 +6,5 @@
 - M3 implements local OCR, job recovery, field evidence, and an opt-in Gemini adapter. Live Gemini calls have not been exercised.
 - M4 implements deterministic Decimal, date, GSTIN and tax checks, plus tenant-scoped duplicate detection. Vendor register verification is pending M7.
 - M5 implements field corrections, human confirmation and approval, comments, rejection reasons, reprocessing, and immutable review history.
-- M6 through M9 are pending. See the architecture and roadmap for the planned pipeline, review, analytics, purchasing, reporting, and delivery.
+- M6 implements real-data analytics, Recharts trends, a tenant audit viewer, and explicit demo generation.
+- M7 through M9 are pending. See the architecture and roadmap for the planned pipeline, review, analytics, purchasing, reporting, and delivery.

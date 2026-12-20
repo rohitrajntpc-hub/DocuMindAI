@@ -8,8 +8,18 @@ From the project directory in PowerShell, create local credentials once:
 
 ```powershell
 Copy-Item .env.example .env
-$secret = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
-(Get-Content .env) -replace '^POSTGRES_PASSWORD=$', "POSTGRES_PASSWORD=$secret" | Set-Content .env
+$random = [Security.Cryptography.RandomNumberGenerator]::Create()
+$databaseBytes = New-Object byte[] 32
+$jwtBytes = New-Object byte[] 48
+try {
+    $random.GetBytes($databaseBytes)
+    $random.GetBytes($jwtBytes)
+} finally {
+    $random.Dispose()
+}
+$databasePassword = [Convert]::ToBase64String($databaseBytes)
+$jwtSecret = [Convert]::ToBase64String($jwtBytes)
+(Get-Content .env) -replace '^POSTGRES_PASSWORD=$', "POSTGRES_PASSWORD=$databasePassword" -replace '^JWT_SECRET=$', "JWT_SECRET=$jwtSecret" | Set-Content .env
 docker compose up -d --build --wait
 Invoke-RestMethod http://127.0.0.1:8000/health
 ```
@@ -23,8 +33,24 @@ docker compose run --rm backend pytest
 docker compose build frontend
 ```
 
-For host development with Python 3.12 and Node 20, start PostgreSQL (host port 55432), Redis and MailHog with `docker compose up -d db redis mailhog`. From the repository root, create the backend virtual environment using the Python 3.12 interpreter (`python -m venv backend/.venv` when Python 3.12 is on PATH). From backend, install via `./.venv/Scripts/python.exe -m pip install -r requirements.txt`, run `./.venv/Scripts/python.exe -m alembic upgrade head`, then run `./.venv/Scripts/python.exe -m uvicorn app.main:app --reload`. In a separate PowerShell session from frontend, run `npm ci` and `npm run dev`.
+For host development with Python 3.12 and Node 20, start PostgreSQL (host port 55432), Redis and MailHog with `docker compose up -d db redis mailhog`. From the repository root, create the backend virtual environment using the Python 3.12 interpreter (`python -m venv backend/.venv` when Python 3.12 is on PATH). From backend, install via `./.venv/Scripts/python.exe -m pip install -r requirements.txt -r requirements-auth.txt`, run `./.venv/Scripts/python.exe -m alembic upgrade head`, then run `./.venv/Scripts/python.exe -m uvicorn app.main:app --reload`. In a separate PowerShell session from frontend, run `npm ci` and `npm run dev`.
 
 ## Foundation verification
 
 The Python 3.12 and Node 20 images built successfully. Standard Compose startup returned HTTP 200 from the API, the frontend health proxy, and MailHog. Ruff and mypy passed in the backend container, and the foundation test suite passed (1 test).
+
+## Authentication and organizations
+
+Register in the web app, open the verification email in MailHog, then sign in. Password reset is available from the sign-in page. Registering creates an organization with an initial organization administrator. Administrators can add verified accounts and assign roles through the organization membership API. Access tokens expire after 10 minutes and refresh cookies rotate on use. Keep COOKIE_SECURE enabled with HTTPS outside local development.
+
+The four organization roles are organization administrator, finance manager, accountant, and viewer. Global Super Admin is provisioned through trusted database administration after verifying the account. It is unavailable in the public registration and membership forms.
+
+Run the targeted tests first and then the full suite with branch coverage.
+
+```powershell
+docker compose exec -T backend pytest tests/auth -x -q
+docker compose exec -T backend coverage run --source app --branch -m pytest -q
+docker compose exec -T backend coverage report
+```
+
+Integration tests create and remove their own PostgreSQL schemas and exercise the running Redis instance. For local browser checks, MailHog receives verification and password reset email without delivering to external recipients.

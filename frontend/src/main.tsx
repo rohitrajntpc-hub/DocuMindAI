@@ -1,26 +1,140 @@
-import { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
-function App() {
-  const [status, setStatus] = useState("Checking connection…");
-  useEffect(() => {
-    const request = new AbortController();
-    fetch("/api/health", { signal: request.signal })
-      .then(async (response) => response.ok && (await response.json()).status === "ok")
-      .then((online) => setStatus(online ? "API connected" : "API unavailable"))
-      .catch(() => {
-        if (!request.signal.aborted) setStatus("API unavailable");
-      });
-    return () => request.abort();
-  }, []);
+type Organization = { id: string; name: string; role: string };
+type User = { email: string; organizations: Organization[] };
 
+async function request<T>(path: string, body?: object, token?: string): Promise<T> {
+  const headers = new Headers();
+  if (body) headers.set("Content-Type", "application/json");
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(`/api${path}`, {
+    method: body ? "POST" : "GET",
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(typeof data.detail === "string" ? data.detail : "Check the form and try again.");
+  }
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+const pages = {
+  "/register": "Create an account",
+  "/forgot-password": "Recover your account",
+  "/verify-email": "Verify your email",
+  "/reset-password": "Set a new password",
+} as const;
+
+function initialEmailToken() {
+  const token = new URLSearchParams(location.hash.slice(1)).get("token") ?? "";
+  if (token) history.replaceState(null, "", location.pathname);
+  return token;
+}
+
+function App() {
+  const [emailToken] = useState(initialEmailToken);
+  const [user, setUser] = useState<User>();
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const path = location.pathname;
+  const onHome = path === "/";
+  const title = pages[path as keyof typeof pages] ?? "Sign in";
+
+  useEffect(() => {
+    if (!onHome) return;
+    let current = true;
+    request<{ access_token: string }>("/auth/refresh", {})
+      .then((session) => request<User>("/auth/me", undefined, session.access_token))
+      .then((profile) => { if (current) setUser(profile); })
+      .catch(() => {});
+    return () => { current = false; };
+  }, [onHome]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setMessage("");
+    const form = new FormData(event.currentTarget);
+    const email = form.get("email");
+    const password = form.get("password");
+
+    try {
+      if (path === "/register") {
+        await request("/auth/register", { email, password, organization: form.get("organization") });
+        setMessage("Check your inbox for a verification link.");
+      } else if (path === "/forgot-password") {
+        await request("/auth/forgot-password", { email });
+        setMessage("If the account exists, a reset link is on its way.");
+      } else if (path === "/verify-email") {
+        await request("/auth/verify-email", { token: emailToken });
+        setMessage("Email verified. You can sign in.");
+      } else if (path === "/reset-password") {
+        await request("/auth/reset-password", { token: emailToken, password });
+        setMessage("Password updated. Sign in with your new password.");
+      } else {
+        const session = await request<{ access_token: string }>("/auth/login", { email, password });
+        setUser(await request<User>("/auth/me", undefined, session.access_token));
+      }
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signOut() {
+    try {
+      await request("/auth/logout", {});
+      setUser(undefined);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Please try again.");
+    }
+  }
+
+  if (user) {
+    return (
+      <>
+        <header><a href="/">DocuMind AI</a><button onClick={signOut}>Sign out</button></header>
+        <main>
+          <h1>Your organizations</h1>
+          <p>{user.email}</p>
+          <ul>{user.organizations.map((org) => <li key={org.id}>{org.name} · {org.role.replaceAll("_", " ")}</li>)}</ul>
+          {error && <p role="alert">{error}</p>}
+        </main>
+      </>
+    );
+  }
+
+  const isEmailLink = path === "/verify-email" || path === "/reset-password";
+  const showPassword = path !== "/forgot-password" && path !== "/verify-email";
   return (
     <>
-      <header>DocuMind AI</header>
-      <main>
-        <h1>Document processing</h1>
-        <p role="status">{status}</p>
+      <header><a href="/">DocuMind AI</a></header>
+      <main className="auth-page">
+        <h1>{title}</h1>
+        {isEmailLink && !emailToken ? (
+          <p role="alert">Open the link from your email to continue.</p>
+        ) : (
+          <form onSubmit={submit}>
+            {!isEmailLink && <label>Email<input name="email" type="email" autoComplete="email" required /></label>}
+            {path === "/register" && <label>Organization<input name="organization" maxLength={120} required /></label>}
+            {showPassword && (
+              <label>Password<input type="password" name="password" required maxLength={128}
+                minLength={onHome ? undefined : 12} autoComplete={onHome ? "current-password" : "new-password"} /></label>
+            )}
+            <button disabled={busy || Boolean(message)}>{busy ? "Working…" : title}</button>
+          </form>
+        )}
+        {message && <p role="status">{message}</p>}
+        {error && <p role="alert">{error}</p>}
+        <nav aria-label="Account">
+          {onHome ? <><a href="/register">Create an account</a><a href="/forgot-password">Forgot password?</a></> : <a href="/">Sign in</a>}
+        </nav>
       </main>
     </>
   );

@@ -1,6 +1,41 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.identity.api import router
+from app.identity.service import AuthError, MembershipError
+from app.settings import Settings
 
 app = FastAPI(title="DocuMind AI", version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=Settings().cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+app.include_router(router)
+
+
+@app.exception_handler(AuthError)
+async def auth_error(request: Request, exc: AuthError) -> JSONResponse:
+    return JSONResponse(
+        {"detail": str(exc)}, status_code=401, headers={"Cache-Control": "no-store"}
+    )
+
+
+@app.exception_handler(MembershipError)
+async def membership_error(request: Request, exc: MembershipError) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, status_code=409)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    errors = [
+        {"loc": item["loc"], "msg": item["msg"], "type": item["type"]} for item in exc.errors()
+    ]
+    return JSONResponse({"detail": errors}, status_code=422, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/health")

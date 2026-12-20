@@ -24,6 +24,7 @@ class DocumentVersion(Base):
     __tablename__ = "document_versions"
     __table_args__ = (
         UniqueConstraint("document_id", "number"),
+        UniqueConstraint("id", "organization_id", name="uq_document_version_tenant"),
         ForeignKeyConstraint(
             ["document_id", "organization_id"], ["documents.id", "documents.organization_id"]
         ),

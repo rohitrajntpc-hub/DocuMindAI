@@ -12,3 +12,12 @@ strict = true
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[[tool.mypy.overrides]]
+module = ["celery", "celery.*", "pymupdf"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["langgraph", "langgraph.*", "langsmith", "langsmith.*"]
+follow_imports = "skip"
+ignore_missing_imports = true

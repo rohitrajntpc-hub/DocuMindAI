@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     document_max_bytes: int = 25 * 1024 * 1024
     clamav_host: str = ""
     clamav_port: int = 3310
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = ""
 
     @property
     def database_url(self) -> URL:

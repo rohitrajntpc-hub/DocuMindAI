@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from app.documents.api import router as documents_router
 from app.documents.limits import DocumentUploadLimit
 from app.documents.storage import UploadError
+from app.extraction.api import router as extraction_router
 from app.identity.api import router
 from app.identity.service import AuthError, MembershipError
 from app.settings import Settings
@@ -20,6 +21,7 @@ app.add_middleware(
 )
 app.include_router(router)
 app.include_router(documents_router)
+app.include_router(extraction_router)
 app.add_middleware(DocumentUploadLimit, maximum=Settings().document_max_bytes + 65536)
 
 

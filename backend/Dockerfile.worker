@@ -1,0 +1,13 @@
+FROM python:3.12-slim AS ocr
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM api AS application
+FROM ocr
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+RUN useradd --create-home appuser && chown appuser:appuser /app
+COPY --from=application /usr/local/ /usr/local/
+COPY --chown=appuser:appuser --from=application /app/ /app/
+USER appuser
+CMD ["celery", "-A", "app.extraction.celery_app:celery", "worker", "--loglevel=INFO", "--concurrency=2"]

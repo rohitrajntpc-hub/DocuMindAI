@@ -1,0 +1,4 @@
+celery==5.5.3
+langgraph==0.6.11
+PyMuPDF==1.26.7
+Pillow==12.2.0

@@ -48,7 +48,7 @@ def test_document_versions_search_and_soft_delete(
     assert created.status_code == 201, created.text
     document = created.json()
     assert document["title"] == "contract.pdf"
-    assert document["status"] == "uploaded"
+    assert document["status"] == "queued"
     detail = f"{path}/{document['id']}"
     assert client.get(detail, headers=owner).status_code == 200
     assert client.get(path, headers=owner, params={"q": "CONTRACT"}).json()["total"] == 1

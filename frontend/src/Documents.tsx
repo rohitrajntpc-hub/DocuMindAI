@@ -2,6 +2,7 @@ import { type ChangeEvent, type DragEvent, useCallback, useEffect, useRef, useSt
 
 export type Organization = { id: string; name: string; role: string };
 type DocumentRecord = { id: string; title: string; status: string; created_at: string };
+type Extracted = { status: string; provider: string | null; document_type: string | null; outcome: string | null; fields: Record<string, { value?: string; evidence?: { page: number; snippet: string } } | null> | null };
 type Version = { number: number; original_name: string; mime_type: string; size: number };
 type Page = { items: DocumentRecord[]; total: number };
 
@@ -15,6 +16,7 @@ export function Documents({ organizations, token }: { organizations: Organizatio
   const [results, setResults] = useState<Page>();
   const [active, setActive] = useState<DocumentRecord>();
   const [versions, setVersions] = useState<Version[]>([]);
+  const [extraction, setExtraction] = useState<Extracted>();
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,6 +67,32 @@ export function Documents({ organizations, token }: { organizations: Organizatio
       .then((list: Version[]) => { if (!controller.signal.aborted) setVersions(list); })
       .catch((problem: Error) => { if (!controller.signal.aborted) setError(problem.message); });
     return () => controller.abort();
+  }, [active, call, path, revision]);
+
+  useEffect(() => {
+    setExtraction(undefined);
+    if (!active) return;
+    const controller = new AbortController();
+    let timer: number | undefined;
+    const read = () => {
+      call(`${path}/${active.id}/extraction`, { signal: controller.signal })
+        .then((response) => response.json())
+        .then((value: Extracted) => {
+          if (controller.signal.aborted) return;
+          setExtraction(value);
+          if (value.status === "queued" || value.status === "processing") {
+            timer = window.setTimeout(read, 4000);
+          } else {
+            setResults((page) => page && ({
+              ...page,
+              items: page.items.map((item) => item.id === active.id ? { ...item, status: value.status } : item),
+            }));
+          }
+        })
+        .catch((problem: Error) => { if (!controller.signal.aborted) setError(problem.message); });
+    };
+    read();
+    return () => { controller.abort(); window.clearTimeout(timer); };
   }, [active, call, path, revision]);
 
   function feedback(problem: unknown) {
@@ -206,6 +234,24 @@ export function Documents({ organizations, token }: { organizations: Organizatio
             {imagePreview && (imagePreview.mime.startsWith("image/")
               ? <img className="preview" src={imagePreview.url} alt={active.title} />
               : <iframe className="preview" title={active.title} src={imagePreview.url} sandbox="" />)}
+            {extraction && (
+              <section aria-label="Extraction">
+                <h3>Extraction</h3>
+                <p>{extraction.status.replaceAll("_", " ")}{extraction.document_type ? ` · ${extraction.document_type.replaceAll("_", " ")}` : ""}</p>
+                {extraction.outcome && <p>{extraction.outcome.replaceAll("_", " ")}</p>}
+                {extraction.fields && (
+                  <dl>{Object.entries(extraction.fields).map(([name, field]) =>
+                    field?.value && field.evidence ? (
+                      <div key={name}>
+                        <dt>{name.replaceAll("_", " ")}</dt>
+                        <dd>{field.value} · page {field.evidence.page}</dd>
+                        <dd><small>{field.evidence.snippet}</small></dd>
+                      </div>
+                    ) : null,
+                  )}</dl>
+                )}
+              </section>
+            )}
             {canDelete && <button className="delete-document" onClick={remove}>Delete document</button>}
           </div>
         )}

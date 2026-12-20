@@ -1,0 +1,61 @@
+import re
+from pathlib import Path
+from typing import Any, TypedDict, cast
+
+import httpx
+from langgraph.graph import END, START, StateGraph
+from pydantic import ValidationError
+
+from app.extraction.providers import LLMProvider, LocalProvider
+from app.extraction.schema import DocumentType, InvoiceFields
+from app.extraction.text import extract_text
+
+
+class ExtractionState(TypedDict, total=False):
+    path: Path
+    mime: str
+    pages: list[str]
+    document_type: DocumentType
+    fields: InvoiceFields
+    provider: str
+    notes: str | None
+
+
+def read(state: ExtractionState) -> dict[str, object]:
+    return {"pages": extract_text(state["path"], state["mime"])}
+
+
+def classify(state: ExtractionState) -> dict[str, object]:
+    first_page = state["pages"][0][:3000]
+    headings = (
+        ("purchase_order", r"purchase\s+order"),
+        ("invoice", r"(?:tax\s+)?invoice"),
+        ("receipt", r"(?:payment\s+)?receipt"),
+        ("contract", r"(?:service\s+)?(?:agreement|contract)"),
+    )
+    for kind, pattern in headings:
+        if re.search(rf"(?im)^\s*{pattern}\b", first_page):
+            return {"document_type": kind}
+    return {"document_type": "other"}
+
+
+def run(path: Path, mime: str, provider: LLMProvider) -> ExtractionState:
+    def fields(state: ExtractionState) -> dict[str, Any]:
+        if state["document_type"] != "invoice":
+            return {"fields": InvoiceFields(), "provider": "local", "notes": "manual_review"}
+        try:
+            result = provider.extract(state["pages"])
+        except (httpx.HTTPError, ValidationError, KeyError, ValueError, IndexError):
+            result = LocalProvider().extract(state["pages"])
+            return {"fields": result, "provider": "local", "notes": "provider_unavailable"}
+        return {"fields": result, "provider": provider.name, "notes": None}
+
+    workflow = StateGraph(ExtractionState)
+    workflow.add_node("read", read)
+    workflow.add_node("classify", classify)
+    workflow.add_node("extract", fields)
+    workflow.add_edge(START, "read")
+    workflow.add_edge("read", "classify")
+    workflow.add_edge("classify", "extract")
+    workflow.add_edge("extract", END)
+    return cast(ExtractionState, workflow.compile().invoke({"path": path, "mime": mime}))

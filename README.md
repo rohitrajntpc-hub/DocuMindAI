@@ -33,7 +33,7 @@ docker compose run --rm backend pytest
 docker compose build frontend
 ```
 
-For host development with Python 3.12 and Node 20, start PostgreSQL (host port 55432), Redis and MailHog with `docker compose up -d db redis mailhog`. From the repository root, create the backend virtual environment using the Python 3.12 interpreter (`python -m venv backend/.venv` when Python 3.12 is on PATH). From backend, install via `./.venv/Scripts/python.exe -m pip install -r requirements.txt -r requirements-auth.txt python-multipart==0.0.33`, run `./.venv/Scripts/python.exe -m alembic upgrade head`, then run `./.venv/Scripts/python.exe -m uvicorn app.main:app --reload`. In a separate PowerShell session from frontend, run `npm ci` and `npm run dev`.
+For host development with Python 3.12 and Node 20, start PostgreSQL (host port 55432), Redis and MailHog with `docker compose up -d db redis mailhog`. From the repository root, create the backend virtual environment using the Python 3.12 interpreter (`python -m venv backend/.venv` when Python 3.12 is on PATH). From backend, install via `./.venv/Scripts/python.exe -m pip install -r requirements.txt -r requirements-auth.txt -r requirements-extraction.txt python-multipart==0.0.33`, run `./.venv/Scripts/python.exe -m alembic upgrade head`, then run `./.venv/Scripts/python.exe -m uvicorn app.main:app --reload`. In a separate PowerShell session from frontend, run `npm ci` and `npm run dev`.
 
 ## Foundation verification
 
@@ -62,3 +62,17 @@ Choose an organization and upload a PDF, PNG, or JPEG up to 25 MiB. The workspac
 Set CLAMAV_HOST and CLAMAV_PORT to enable scanning through a reachable ClamAV daemon. When enabled, an unavailable scanner blocks the upload. The local default leaves scanning disabled.
 
 M2 verification on the Python 3.12 container passed Ruff, mypy, and the 13-test full suite at 91% combined statement and branch coverage.
+
+## Extraction worker
+
+Compose starts a Celery worker and scheduler alongside PostgreSQL and Redis. A successful upload queues a database-backed job. PyMuPDF reads digital PDFs and the worker falls back to local Tesseract OCR for scanned pages and images. The document workspace shows progress and extracted fields with page evidence. Extraction places documents in human review.
+
+The local rule-based provider is the default. To enable Gemini, configure GEMINI_API_KEY and GEMINI_MODEL and then explicitly enable external AI in that organization through the data-policy API. Before sending text, the worker removes email addresses and recognized account-number lines. It verifies evidence against the original local text and falls back to local extraction if the provider fails. [Gemini structured output documentation](https://ai.google.dev/gemini-api/docs/structured-output)
+
+```powershell
+docker compose exec -T backend pytest tests/extraction -x -q
+docker compose exec -T worker tesseract --version
+docker compose exec -T worker celery -A app.extraction.celery_app:celery inspect ping
+```
+
+M3 verification passed six extraction checks in the Tesseract worker and 19 tests in the full worker suite at 82% combined statement and branch coverage. Celery connected to Redis and replied to the readiness check.

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.documents import repository
 from app.documents.models import Document, DocumentVersion
 from app.documents.storage import ClamScanner, LocalStorage, UploadError
+from app.extraction.jobs import enqueue
 from app.identity.security import utcnow
 from app.identity.service import audit
 from app.settings import Settings
@@ -48,19 +49,20 @@ def upload(
         db.add(doc)
         db.flush()
         previous = db.scalar(repository.versions(db, organization_id, doc.id).limit(1))
-        db.add(
-            DocumentVersion(
-                organization_id=organization_id,
-                document_id=doc.id,
-                number=previous.number + 1 if previous else 1,
-                original_name=filename,
-                mime_type=blob.mime_type,
-                content_sha256=blob.digest,
-                size=blob.size,
-                storage_key=blob.key,
-                created_by=actor,
-            )
+        version = DocumentVersion(
+            organization_id=organization_id,
+            document_id=doc.id,
+            number=previous.number + 1 if previous else 1,
+            original_name=filename,
+            mime_type=blob.mime_type,
+            content_sha256=blob.digest,
+            size=blob.size,
+            storage_key=blob.key,
+            created_by=actor,
         )
+        db.add(version)
+        db.flush()
+        enqueue(db, doc, version)
         audit(
             db,
             actor,

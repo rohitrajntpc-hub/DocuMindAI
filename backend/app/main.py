@@ -10,6 +10,7 @@ from app.extraction.api import router as extraction_router
 from app.identity.api import router
 from app.identity.service import AuthError, MembershipError
 from app.settings import Settings
+from app.validation.api import router as validation_router
 
 app = FastAPI(title="DocuMind AI", version="0.1.0")
 app.add_middleware(
@@ -22,6 +23,7 @@ app.add_middleware(
 app.include_router(router)
 app.include_router(documents_router)
 app.include_router(extraction_router)
+app.include_router(validation_router)
 app.add_middleware(DocumentUploadLimit, maximum=Settings().document_max_bytes + 65536)
 
 

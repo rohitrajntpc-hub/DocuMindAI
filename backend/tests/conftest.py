@@ -24,11 +24,12 @@ def database() -> Iterator[Engine]:
     schema = f"test_auth_{uuid4().hex}"
     with admin.begin() as connection:
         connection.execute(CreateSchema(schema))
-    engine = create_engine(url, connect_args={"options": f"-csearch_path={schema}"})
+    engine = create_engine(url, connect_args={"options": f"-csearch_path={schema},public"})
     try:
         with engine.begin() as connection:
             alembic = Config("alembic.ini")
             alembic.attributes["connection"] = connection
+            alembic.attributes["version_table_schema"] = schema
             command.stamp(alembic, "0001_pg_trgm")
             command.upgrade(alembic, "head")
         yield engine

@@ -13,6 +13,7 @@ from app.extraction.models import ExtractionResult, ProcessingJob
 if TYPE_CHECKING:
     from app.extraction.workflow import ExtractionState
 from app.identity.security import utcnow
+from app.validation.service import validate_version
 
 LEASE_SECONDS = 160
 MAX_ATTEMPTS = 3
@@ -125,7 +126,9 @@ def finish(
     document = current_document(db, version, lock=True) if version else None
     if document is None:
         job.status = "cancelled"
-    elif state is not None:
+    elif state is not None and version is not None:
+        if state["document_type"] == "invoice":
+            validate_version(db, organization_id, version, state["fields"])
         db.add(
             ExtractionResult(
                 organization_id=organization_id,

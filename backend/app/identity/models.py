@@ -25,6 +25,7 @@ class Organization(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(String(120))
+    validation_locale: Mapped[str] = mapped_column(String(8), default="IN", server_default="IN")
     external_ai_enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false"
     )

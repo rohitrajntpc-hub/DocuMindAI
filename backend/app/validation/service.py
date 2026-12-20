@@ -1,0 +1,130 @@
+from datetime import timedelta
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import ColumnElement, and_, delete, func, or_, select
+from sqlalchemy.orm import Session
+
+from app.documents.models import Document, DocumentVersion
+from app.extraction.schema import InvoiceFields
+from app.identity.models import Organization
+from app.validation.invoice import InvoiceFacts, validate
+from app.validation.models import DuplicateMatch, InvoiceRecord, ValidationIssue
+
+
+def detect(db: Session, invoice: InvoiceRecord, version: DocumentVersion) -> None:
+    candidates = (
+        select(InvoiceRecord)
+        .join(
+            DocumentVersion,
+            InvoiceRecord.document_version_id == DocumentVersion.id,
+        )
+        .join(
+            Document,
+            Document.id == DocumentVersion.document_id,
+        )
+        .where(
+            InvoiceRecord.organization_id == invoice.organization_id,
+            DocumentVersion.organization_id == invoice.organization_id,
+            Document.organization_id == invoice.organization_id,
+            DocumentVersion.document_id != version.document_id,
+            Document.deleted_at.is_(None),
+        )
+    )
+    same_hash = InvoiceRecord.content_sha256 == invoice.content_sha256
+    conditions: list[ColumnElement[bool]] = [same_hash]
+    if (
+        invoice.vendor_key
+        and invoice.invoice_key
+        and invoice.total is not None
+        and invoice.invoice_date
+    ):
+        conditions.append(
+            and_(
+                InvoiceRecord.vendor_key == invoice.vendor_key,
+                InvoiceRecord.total == invoice.total,
+                InvoiceRecord.currency == invoice.currency,
+                InvoiceRecord.invoice_date.between(
+                    invoice.invoice_date - timedelta(days=7),
+                    invoice.invoice_date + timedelta(days=7),
+                ),
+                func.similarity(InvoiceRecord.invoice_key, invoice.invoice_key) >= 0.65,
+            )
+        )
+    db.execute(
+        delete(DuplicateMatch).where(
+            DuplicateMatch.organization_id == invoice.organization_id,
+            DuplicateMatch.invoice_id == invoice.id,
+        )
+    )
+    for candidate in db.scalars(
+        candidates.where(or_(*conditions)).order_by(same_hash.desc(), InvoiceRecord.id).limit(50)
+    ):
+        exact = candidate.content_sha256 == invoice.content_sha256 or (
+            invoice.invoice_key
+            and candidate.invoice_key == invoice.invoice_key
+            and invoice.invoice_date == candidate.invoice_date
+        )
+        reason = (
+            "Identical document content"
+            if candidate.content_sha256 == invoice.content_sha256
+            else (
+                "Same vendor, invoice number, date and amount"
+                if exact
+                else "Similar invoice number and matching vendor and amount within seven days"
+            )
+        )
+        db.add(
+            DuplicateMatch(
+                organization_id=invoice.organization_id,
+                invoice_id=invoice.id,
+                matched_invoice_id=candidate.id,
+                confidence=Decimal("1.000" if exact else "0.750"),
+                reason=reason,
+            )
+        )
+
+
+def validate_version(
+    db: Session,
+    organization_id: UUID,
+    version: DocumentVersion,
+    fields: InvoiceFields,
+) -> InvoiceRecord:
+    organization = db.get_one(Organization, organization_id, with_for_update=True)
+    facts: InvoiceFacts = validate(fields, organization.validation_locale)
+    invoice = db.scalar(
+        select(InvoiceRecord).where(
+            InvoiceRecord.organization_id == organization_id,
+            InvoiceRecord.document_version_id == version.id,
+        )
+    )
+    if invoice is None:
+        invoice = InvoiceRecord(organization_id=organization_id, document_version_id=version.id)
+        db.add(invoice)
+    invoice.content_sha256 = version.content_sha256
+    invoice.vendor_key = facts.vendor
+    invoice.invoice_key = facts.number
+    invoice.invoice_date = facts.invoice_date
+    invoice.total = facts.total
+    invoice.currency = facts.currency
+    db.flush()
+    db.execute(
+        delete(ValidationIssue).where(
+            ValidationIssue.organization_id == organization_id,
+            ValidationIssue.invoice_id == invoice.id,
+        )
+    )
+    db.add_all(
+        ValidationIssue(
+            organization_id=organization_id,
+            invoice_id=invoice.id,
+            code=issue.code,
+            field=issue.field,
+            reason=issue.reason,
+            severity=issue.severity,
+        )
+        for issue in facts.issues
+    )
+    detect(db, invoice, version)
+    return invoice

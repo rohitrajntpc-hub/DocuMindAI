@@ -1,0 +1,158 @@
+import re
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+
+from app.extraction.schema import ExtractedValue, InvoiceFields
+
+ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+MONEY = re.compile(r"^-?(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d{1,2})?$")
+NUMBER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ./_-]{0,63}$")
+GSTIN = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[A-Z0-9]$")
+CENTS = Decimal("0.01")
+MAX_MONEY = Decimal("9999999999999999.99")
+
+
+@dataclass(frozen=True)
+class Issue:
+    code: str
+    field: str
+    severity: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class InvoiceFacts:
+    vendor: str
+    number: str
+    total: Decimal | None
+    invoice_date: date | None
+    currency: str
+    issues: tuple[Issue, ...]
+
+
+def value(field: ExtractedValue | None) -> str:
+    return field.value.strip() if field is not None else ""
+
+
+def valid_gstin(gstin: str) -> bool:
+    code = gstin.strip().upper()
+    if not GSTIN.fullmatch(code):
+        return False
+    weighted = [
+        ALPHABET.index(character) * (1 + index % 2) for index, character in enumerate(code[:14])
+    ]
+    remainder = sum(sum(divmod(product, 36)) for product in weighted) % 36
+    return ALPHABET[(-remainder) % 36] == code[-1]
+
+
+def parse_money(text: str) -> Decimal | None:
+    clean = text.strip()
+    clean = re.sub(r"^(?:INR|USD|EUR|GBP|₹|\$|€|£)\s*", "", clean, flags=re.I)
+    if not MONEY.fullmatch(clean):
+        return None
+    try:
+        amount = Decimal(clean.replace(",", ""))
+    except InvalidOperation:
+        return None
+    if abs(amount) > MAX_MONEY:
+        return None
+    return amount.quantize(CENTS)
+
+
+def parse_date(text: str, india: bool) -> date | None:
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        pass
+    formats = ("%d/%m/%Y", "%d-%m-%Y") if india else ("%m/%d/%Y",)
+    for pattern in formats:
+        try:
+            return datetime.strptime(text, pattern).date()
+        except ValueError:
+            continue
+    return None
+
+
+def normalize(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", text.casefold())
+
+
+def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
+    issues: list[Issue] = []
+
+    def flag(code: str, field: str, reason: str, severity: str = "error") -> None:
+        issues.append(Issue(code, field, severity, reason))
+
+    required = ("vendor_name", "invoice_number", "invoice_date", "total", "currency")
+    for name in required:
+        if not value(getattr(fields, name)):
+            flag("required", name, "This field is needed to verify the invoice.")
+    vendor = value(fields.vendor_name)
+    gstin = value(fields.vendor_gstin)
+    india = locale == "IN"
+    if gstin and india and not valid_gstin(gstin):
+        flag("gstin_checksum", "vendor_gstin", "GSTIN format or check digit is invalid.")
+    if vendor:
+        flag(
+            "vendor_unverified",
+            "vendor_name",
+            "Confirm this vendor against the vendor register.",
+            "warning",
+        )
+    number = value(fields.invoice_number)
+    if number and not NUMBER.fullmatch(number):
+        flag("invoice_number", "invoice_number", "Invoice number does not meet the format rule.")
+    invoice_date = parse_date(value(fields.invoice_date), india)
+    due_date = parse_date(value(fields.due_date), india)
+    if value(fields.invoice_date) and invoice_date is None:
+        flag("invalid_date", "invoice_date", "Invoice date could not be parsed.")
+    if value(fields.due_date) and due_date is None:
+        flag("invalid_date", "due_date", "Due date could not be parsed.")
+    if due_date and invoice_date and due_date < invoice_date:
+        flag("due_before_invoice", "due_date", "Due date precedes the invoice date.")
+    amounts = {}
+    for name in ("subtotal", "tax_amount", "cgst", "sgst", "igst", "total"):
+        raw = value(getattr(fields, name))
+        amount = parse_money(raw)
+        if raw and amount is None:
+            flag("invalid_money", name, "Amount is invalid or has more than two decimal places.")
+        amounts[name] = amount
+    subtotal, tax, total = amounts["subtotal"], amounts["tax_amount"], amounts["total"]
+    if subtotal is not None and tax is not None and total is not None and subtotal + tax != total:
+        flag("total_mismatch", "total", "Subtotal plus tax differs from the invoice total.")
+    tax_parts = [
+        amount for name in ("cgst", "sgst", "igst") if (amount := amounts[name]) is not None
+    ]
+    if tax_parts and tax is not None and sum(tax_parts, Decimal(0)) != tax:
+        flag("tax_mismatch", "tax_amount", "GST components differ from the stated tax.")
+    if india and amounts["igst"] and (amounts["cgst"] or amounts["sgst"]):
+        flag("mixed_gst", "tax_amount", "IGST appears alongside a CGST or SGST charge.", "warning")
+    line_totals = []
+    for index, line in enumerate(fields.line_items or [], start=1):
+        quantity = value(line.quantity)
+        price = parse_money(value(line.unit_price))
+        line_total = parse_money(value(line.total))
+        if line_total is not None:
+            line_totals.append(line_total)
+        if (
+            re.fullmatch(r"\d{1,12}(?:\.\d{1,6})?", quantity)
+            and price is not None
+            and line_total is not None
+        ):
+            if (Decimal(quantity) * price).quantize(CENTS) != line_total:
+                flag(
+                    "line_mismatch",
+                    f"line_items.{index}.total",
+                    "Quantity times price differs from the line total.",
+                )
+    if subtotal is not None and line_totals and len(line_totals) == len(fields.line_items or []):
+        if sum(line_totals, Decimal(0)) != subtotal:
+            flag("subtotal_mismatch", "subtotal", "Line totals differ from the stated subtotal.")
+    currency = value(fields.currency).upper()
+    if currency and not re.fullmatch(r"[A-Z]{3}", currency):
+        flag("currency_format", "currency", "Use a three-letter currency code.")
+        currency = ""
+    return InvoiceFacts(
+        normalize(gstin or vendor), normalize(number), total, invoice_date, currency, tuple(issues)
+    )

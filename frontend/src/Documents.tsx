@@ -1,5 +1,7 @@
 import { type ChangeEvent, type DragEvent, useCallback, useEffect, useRef, useState } from "react";
 
+import { Review } from "./Review";
+
 export type Organization = { id: string; name: string; role: string };
 type DocumentRecord = { id: string; title: string; status: string; created_at: string };
 type Extracted = { status: string; provider: string | null; document_type: string | null; outcome: string | null; fields: Record<string, { value?: string; evidence?: { page: number; snippet: string } } | null> | null };
@@ -12,6 +14,7 @@ export function Documents({ organizations, token }: { organizations: Organizatio
   const [selected, setSelected] = useState(organizations[0]?.id ?? "");
   const organization = organizations.find((org) => org.id === selected);
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
   const [offset, setOffset] = useState(0);
   const [results, setResults] = useState<Page>();
   const [active, setActive] = useState<DocumentRecord>();
@@ -50,13 +53,13 @@ export function Documents({ organizations, token }: { organizations: Organizatio
     if (!selected) return;
     const controller = new AbortController();
     setResults(undefined);
-    const params = new URLSearchParams({ q: query, limit: String(PAGE_SIZE), offset: String(offset) });
+    const params = new URLSearchParams({ q: query, status: statusFilter, limit: String(PAGE_SIZE), offset: String(offset) });
     call(`${path}?${params}`, { signal: controller.signal })
       .then((response) => response.json())
       .then((page: Page) => { if (!controller.signal.aborted) setResults(page); })
       .catch((problem: Error) => { if (!controller.signal.aborted) setError(problem.message); });
     return () => controller.abort();
-  }, [call, path, selected, query, offset, revision]);
+  }, [call, path, selected, query, statusFilter, offset, revision]);
 
   useEffect(() => {
     if (!active) return;
@@ -201,6 +204,15 @@ export function Documents({ organizations, token }: { organizations: Organizatio
               setOffset(0);
             }} />
           </label>
+          <label>Queue
+            <select value={statusFilter} onChange={(event) => { setStatusFilter(event.currentTarget.value); setOffset(0); }}>
+              <option value="">All documents</option>
+              <option value="needs_review">Awaiting review</option>
+              <option value="confirmed">Awaiting approval</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+            </select>
+          </label>
           {!results && !error && <p>Loading documents…</p>}
           {results?.items.length === 0 && <p>No documents found.</p>}
           {results && results.items.length > 0 && (
@@ -251,6 +263,12 @@ export function Documents({ organizations, token }: { organizations: Organizatio
                   )}</dl>
                 )}
               </section>
+            )}
+            {extraction && !["queued", "processing"].includes(extraction.status) && (
+              <Review key={active.id} documentPath={`${path}/${active.id}`} token={token}
+                canEdit={Boolean(canUpload)}
+                canApprove={["org_admin", "finance_manager", "super_admin"].includes(organization.role)}
+                updated={() => setRevision((current) => current + 1)} />
             )}
             {canDelete && <button className="delete-document" onClick={remove}>Delete document</button>}
           </div>

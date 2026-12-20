@@ -9,6 +9,7 @@ from app.documents.storage import UploadError
 from app.extraction.api import router as extraction_router
 from app.identity.api import router
 from app.identity.service import AuthError, MembershipError
+from app.review.api import router as review_router
 from app.settings import Settings
 from app.validation.api import router as validation_router
 
@@ -24,6 +25,7 @@ app.include_router(router)
 app.include_router(documents_router)
 app.include_router(extraction_router)
 app.include_router(validation_router)
+app.include_router(review_router)
 app.add_middleware(DocumentUploadLimit, maximum=Settings().document_max_bytes + 65536)
 
 

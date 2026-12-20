@@ -38,6 +38,6 @@ class DocumentVersion(Base):
     mime_type: Mapped[str] = mapped_column(String(64))
     content_sha256: Mapped[str] = mapped_column(String(64))
     size: Mapped[int]
-    storage_key: Mapped[str] = mapped_column(String(32), unique=True)
+    storage_key: Mapped[str] = mapped_column(String(32))
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

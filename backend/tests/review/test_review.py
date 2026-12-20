@@ -1,0 +1,91 @@
+from io import BytesIO
+from pathlib import Path
+from uuid import UUID
+
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
+
+from app.documents import service
+from app.extraction.jobs import claim, finish
+from app.extraction.models import ProcessingJob
+from app.extraction.providers import LocalProvider
+from app.identity.models import User
+from app.review.models import ApprovalAction
+from app.settings import Settings
+
+
+def member(client: TestClient, deliveries: dict, email: str) -> tuple[UUID, dict[str, str]]:
+    payload = {"email": email, "password": "review workflow test password", "organization": email}
+    assert client.post("/auth/register", json=payload).status_code == 202
+    assert (
+        client.post("/auth/verify-email", json={"token": deliveries[email, "verify"]}).status_code
+        == 200
+    )
+    result = client.post("/auth/login", json={"email": email, "password": payload["password"]})
+    assert result.status_code == 200
+    headers = {"Authorization": f"Bearer {result.json()['access_token']}"}
+    org = client.get("/auth/me", headers=headers).json()["organizations"][0]["id"]
+    return UUID(org), headers
+
+
+def test_human_confirmation_approval_and_audit(
+    client: TestClient,
+    deliveries: dict,
+    database: Engine,
+    settings: Settings,
+    tmp_path: Path,
+) -> None:
+    settings.document_storage = tmp_path
+    email = "review-owner@example.com"
+    organization, owner = member(client, deliveries, email)
+    _, stranger = member(client, deliveries, "review-stranger@example.com")
+    with Session(database, expire_on_commit=False) as db:
+        user = db.scalar(select(User).where(User.email == email))
+        assert user is not None
+        doc = service.upload(
+            db,
+            settings,
+            organization,
+            user.id,
+            "invoice.pdf",
+            BytesIO(b"%PDF-1.7\nInvoice fixture\n"),
+        )
+        job = db.scalar(select(ProcessingJob).where(ProcessingJob.organization_id == organization))
+        assert job is not None
+        claimed = claim(db, job.id, organization)
+        assert claimed and claimed[0].lease_id
+        fields = LocalProvider().extract(["INVOICE\nVendor: Example\nTotal: 100.00"])
+        finish(
+            db,
+            job.id,
+            organization,
+            claimed[0].lease_id,
+            state={"document_type": "invoice", "provider": "local", "fields": fields},
+        )
+        doc_id = doc.id
+    endpoint = f"/organizations/{organization}/documents/{doc_id}/review"
+    assert client.get(endpoint, headers=stranger).status_code == 403
+    assert (
+        client.post(f"{endpoint}/decision", headers=owner, json={"action": "approve"}).status_code
+        == 409
+    )
+    edit = client.put(f"{endpoint}/fields", headers=owner, json={"fields": {"total": "120.00"}})
+    assert edit.status_code == 200
+    assert edit.json()["fields"]["total"]["value"] == "120.00"
+    assert (
+        client.post(
+            f"{endpoint}/comments", headers=owner, json={"message": "Verified original"}
+        ).status_code
+        == 200
+    )
+    assert client.post(f"{endpoint}/confirm", headers=owner).json()["status"] == "confirmed"
+    approved = client.post(f"{endpoint}/decision", headers=owner, json={"action": "approve"})
+    assert approved.status_code == 200 and approved.json()["status"] == "approved"
+    assert client.post(f"{endpoint}/reprocess", headers=owner).status_code == 409
+    with Session(database) as db:
+        edit_action = db.scalar(select(ApprovalAction).where(ApprovalAction.action == "edited"))
+        assert edit_action is not None and edit_action.change is not None
+        assert edit_action.change["total"]["old"]["value"] == "100.00"
+        assert edit_action.change["total"]["new"]["value"] == "120.00"

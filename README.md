@@ -78,3 +78,5 @@ docker compose exec -T worker celery -A app.extraction.celery_app:celery inspect
 M3 verification passed six extraction checks in the Tesseract worker and 19 tests in the full worker suite at 82% combined statement and branch coverage. Celery connected to Redis and replied to the readiness check.
 
 Invoice validation records reasons for arithmetic, date, tax, currency, and GSTIN findings. Duplicate checks compare content and normalized invoice facts within the organization. The GSTIN check digit is checked locally and vendor registration still requires verification. [GSTIN check-digit method](https://gstinapi.in/blog/gstin-format-explained)
+
+Reviewers can compare fields with source evidence, save corrections, and confirm the review. An authorized approver can then approve or reject with a reason. The approval queue filters confirmed documents. Changes and decisions remain in the review history.

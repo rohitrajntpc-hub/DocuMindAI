@@ -37,6 +37,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       SMTP_HOST: mailhog
       SMTP_PORT: 1025
+    volumes:
+      - document-files:/app/storage
     command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
     depends_on:
       db:
@@ -59,3 +61,4 @@ services:
         condition: service_healthy
 volumes:
   postgres-data:
+  document-files:

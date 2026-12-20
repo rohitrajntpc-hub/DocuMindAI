@@ -1,8 +1,9 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Documents, type Organization } from "./Documents";
 import "./style.css";
 
-type Organization = { id: string; name: string; role: string };
+
 type User = { email: string; organizations: Organization[] };
 
 async function request<T>(path: string, body?: object, token?: string): Promise<T> {
@@ -37,6 +38,7 @@ function initialEmailToken() {
 function App() {
   const [emailToken] = useState(initialEmailToken);
   const [user, setUser] = useState<User>();
+  const [accessToken, setAccessToken] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,11 +50,22 @@ function App() {
     if (!onHome) return;
     let current = true;
     request<{ access_token: string }>("/auth/refresh", {})
-      .then((session) => request<User>("/auth/me", undefined, session.access_token))
-      .then((profile) => { if (current) setUser(profile); })
+      .then(async (session) => ({ profile: await request<User>("/auth/me", undefined, session.access_token), token: session.access_token }))
+      .then(({ profile, token }) => { if (current) { setUser(profile); setAccessToken(token); } })
       .catch(() => {});
     return () => { current = false; };
   }, [onHome]);
+
+  useEffect(() => {
+    if (!user) return;
+    let current = true;
+    const timer = window.setInterval(() => {
+      request<{ access_token: string }>("/auth/refresh", {})
+        .then((session) => { if (current) setAccessToken(session.access_token); })
+        .catch(() => { if (current) { setUser(undefined); setAccessToken(""); } });
+    }, 8 * 60 * 1000);
+    return () => { current = false; window.clearInterval(timer); };
+  }, [user]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -79,6 +92,7 @@ function App() {
       } else {
         const session = await request<{ access_token: string }>("/auth/login", { email, password });
         setUser(await request<User>("/auth/me", undefined, session.access_token));
+        setAccessToken(session.access_token);
       }
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Please try again.");
@@ -91,6 +105,7 @@ function App() {
     try {
       await request("/auth/logout", {});
       setUser(undefined);
+      setAccessToken("");
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Please try again.");
     }
@@ -101,9 +116,9 @@ function App() {
       <>
         <header><a href="/">DocuMind AI</a><button onClick={signOut}>Sign out</button></header>
         <main>
-          <h1>Your organizations</h1>
+          <h1>Document workspace</h1>
           <p>{user.email}</p>
-          <ul>{user.organizations.map((org) => <li key={org.id}>{org.name} · {org.role.replaceAll("_", " ")}</li>)}</ul>
+          <Documents organizations={user.organizations} token={accessToken} />
           {error && <p role="alert">{error}</p>}
         </main>
       </>

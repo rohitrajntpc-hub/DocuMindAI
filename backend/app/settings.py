@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
@@ -21,6 +23,11 @@ class Settings(BaseSettings):
     smtp_host: str = "127.0.0.1"
     smtp_port: int = 1025
     smtp_sender: str = "auth@documind.local"
+
+    document_storage: Path = Path("storage")
+    document_max_bytes: int = 25 * 1024 * 1024
+    clamav_host: str = ""
+    clamav_port: int = 3310
 
     @property
     def database_url(self) -> URL:

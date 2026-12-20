@@ -3,6 +3,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.documents.api import router as documents_router
+from app.documents.limits import DocumentUploadLimit
+from app.documents.storage import UploadError
 from app.identity.api import router
 from app.identity.service import AuthError, MembershipError
 from app.settings import Settings
@@ -13,9 +16,16 @@ app.add_middleware(
     allow_origins=Settings().cors_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-Download-Ticket"],
 )
 app.include_router(router)
+app.include_router(documents_router)
+app.add_middleware(DocumentUploadLimit, maximum=Settings().document_max_bytes + 65536)
+
+
+@app.exception_handler(UploadError)
+async def upload_error(request: Request, exc: UploadError) -> JSONResponse:
+    return JSONResponse({"detail": str(exc)}, status_code=exc.status)
 
 
 @app.exception_handler(AuthError)

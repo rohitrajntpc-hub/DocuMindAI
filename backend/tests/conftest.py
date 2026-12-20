@@ -30,7 +30,7 @@ def database() -> Iterator[Engine]:
             alembic = Config("alembic.ini")
             alembic.attributes["connection"] = connection
             command.stamp(alembic, "0001_pg_trgm")
-            command.upgrade(alembic, "0002_identity")
+            command.upgrade(alembic, "head")
         yield engine
     finally:
         engine.dispose()

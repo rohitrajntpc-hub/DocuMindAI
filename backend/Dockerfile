@@ -6,6 +6,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 RUN useradd --create-home appuser && chown appuser:appuser /app
 COPY requirements-auth.txt .
 RUN pip install --no-cache-dir --timeout 120 -r requirements-auth.txt
+RUN pip install --no-cache-dir --timeout 120 python-multipart==0.0.33 && install -d -o appuser -g appuser /app/storage
 COPY --chown=appuser:appuser . .
 USER appuser
 EXPOSE 8000

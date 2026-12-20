@@ -1,0 +1,217 @@
+import { type ChangeEvent, type DragEvent, useCallback, useEffect, useRef, useState } from "react";
+
+export type Organization = { id: string; name: string; role: string };
+type DocumentRecord = { id: string; title: string; status: string; created_at: string };
+type Version = { number: number; original_name: string; mime_type: string; size: number };
+type Page = { items: DocumentRecord[]; total: number };
+
+const PAGE_SIZE = 25;
+
+export function Documents({ organizations, token }: { organizations: Organization[]; token: string }) {
+  const [selected, setSelected] = useState(organizations[0]?.id ?? "");
+  const organization = organizations.find((org) => org.id === selected);
+  const [query, setQuery] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [results, setResults] = useState<Page>();
+  const [active, setActive] = useState<DocumentRecord>();
+  const [versions, setVersions] = useState<Version[]>([]);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const preview = useRef<string>(undefined);
+  const [imagePreview, setImagePreview] = useState<{ url: string; mime: string }>();
+  const path = `/api/organizations/${selected}/documents`;
+  const canUpload = organization && ["org_admin", "accountant", "super_admin"].includes(organization.role);
+  const canDelete = organization && ["org_admin", "super_admin"].includes(organization.role);
+
+  const call = useCallback(async (url: string, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    headers.set("Authorization", `Bearer ${token}`);
+    const response = await fetch(url, { ...init, headers });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(typeof data.detail === "string" ? data.detail : "Document request failed.");
+    }
+    return response;
+  }, [token]);
+
+  const clearPreview = useCallback(() => {
+    if (preview.current) URL.revokeObjectURL(preview.current);
+    preview.current = undefined;
+    setImagePreview(undefined);
+  }, []);
+
+  useEffect(() => () => { if (preview.current) URL.revokeObjectURL(preview.current); }, []);
+
+  useEffect(() => {
+    if (!selected) return;
+    const controller = new AbortController();
+    setResults(undefined);
+    const params = new URLSearchParams({ q: query, limit: String(PAGE_SIZE), offset: String(offset) });
+    call(`${path}?${params}`, { signal: controller.signal })
+      .then((response) => response.json())
+      .then((page: Page) => { if (!controller.signal.aborted) setResults(page); })
+      .catch((problem: Error) => { if (!controller.signal.aborted) setError(problem.message); });
+    return () => controller.abort();
+  }, [call, path, selected, query, offset, revision]);
+
+  useEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    setVersions([]);
+    call(`${path}/${active.id}/versions`, { signal: controller.signal })
+      .then((response) => response.json())
+      .then((list: Version[]) => { if (!controller.signal.aborted) setVersions(list); })
+      .catch((problem: Error) => { if (!controller.signal.aborted) setError(problem.message); });
+    return () => controller.abort();
+  }, [active, call, path, revision]);
+
+  function feedback(problem: unknown) {
+    setError(problem instanceof Error ? problem.message : "Document request failed.");
+  }
+
+  async function upload(file?: File, replace = false) {
+    if (!file || busy) return;
+    setError("");
+    setStatus("");
+    setBusy(true);
+    const body = new FormData();
+    body.set("file", file);
+    const url = replace && active ? `${path}/${active.id}/versions` : path;
+    try {
+      const response = await call(url, { method: "POST", body });
+      const document: DocumentRecord = await response.json();
+      clearPreview();
+      setActive(document);
+      setRevision((current) => current + 1);
+      setStatus(replace ? "New version uploaded." : "Document uploaded.");
+    } catch (problem) {
+      feedback(problem);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function choose(event: ChangeEvent<HTMLInputElement>, replace = false) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    void upload(file, replace);
+  }
+
+  function drop(event: DragEvent) {
+    event.preventDefault();
+    void upload(event.dataTransfer.files[0]);
+  }
+
+  async function openVersion(version: Version, inline: boolean) {
+    if (!active) return;
+    setError("");
+    try {
+      const versionUrl = `${path}/${active.id}/versions/${version.number}`;
+      const grant = await call(`${versionUrl}/download-ticket`, { method: "POST" });
+      const { ticket } = await grant.json() as { ticket: string };
+      const response = await call(`${versionUrl}/content?inline=${inline}`, { headers: { "X-Download-Ticket": ticket } });
+      const url = URL.createObjectURL(await response.blob());
+      if (inline) {
+        clearPreview();
+        preview.current = url;
+        setImagePreview({ url, mime: version.mime_type });
+      } else {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = version.original_name;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (problem) {
+      feedback(problem);
+    }
+  }
+
+  async function remove() {
+    if (!active || !window.confirm(`Delete "${active.title}" from this organization?`)) return;
+    try {
+      await call(`${path}/${active.id}`, { method: "DELETE" });
+      setActive(undefined);
+      clearPreview();
+      setOffset(0);
+      setRevision((current) => current + 1);
+      setStatus("Document deleted.");
+    } catch (problem) {
+      feedback(problem);
+    }
+  }
+
+  if (!organization) return <p>Your account has no organization memberships.</p>;
+  return (
+    <>
+      <label>Organization
+        <select value={selected} onChange={(event) => {
+          setSelected(event.currentTarget.value);
+          setActive(undefined);
+          setOffset(0);
+          setError("");
+          setStatus("");
+          clearPreview();
+        }}>
+          {organizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}
+        </select>
+      </label>
+      <section className="document-layout">
+        <div>
+          <h2>Documents</h2>
+          {canUpload && (
+            <label className="drop-zone" onDragOver={(event) => event.preventDefault()} onDrop={drop}>
+              Drop a PDF, PNG, or JPEG here, or choose a file.
+              <input type="file" accept=".pdf,.png,.jpg,.jpeg" disabled={busy} onChange={choose} />
+            </label>
+          )}
+          <label>Search documents
+            <input type="search" value={query} onChange={(event) => {
+              setQuery(event.currentTarget.value);
+              setOffset(0);
+            }} />
+          </label>
+          {!results && !error && <p>Loading documents…</p>}
+          {results?.items.length === 0 && <p>No documents found.</p>}
+          {results && results.items.length > 0 && (
+            <ul className="document-list">{results.items.map((item) => (
+              <li key={item.id}><button className="document-link" onClick={() => {
+                clearPreview();
+                setActive(item);
+              }}>{item.title}</button><span>{item.status}</span></li>
+            ))}</ul>
+          )}
+          {results && results.total > PAGE_SIZE && (
+            <nav aria-label="Document pages">
+              <button onClick={() => setOffset(offset - PAGE_SIZE)} disabled={!offset}>Previous</button>
+              <button onClick={() => setOffset(offset + PAGE_SIZE)} disabled={offset + PAGE_SIZE >= results.total}>Next</button>
+            </nav>
+          )}
+        </div>
+        {active && (
+          <div>
+            <h2>{active.title}</h2>
+            {canUpload && <label>Upload a new version
+              <input type="file" accept=".pdf,.png,.jpg,.jpeg" disabled={busy} onChange={(event) => choose(event, true)} />
+            </label>}
+            <ul className="document-list">{versions.map((version) => (
+              <li key={version.number}>
+                <span>Version {version.number} · {Math.ceil(version.size / 1024)} KB</span>
+                <button onClick={() => openVersion(version, true)}>Preview</button>
+                <button onClick={() => openVersion(version, false)}>Download</button>
+              </li>
+            ))}</ul>
+            {imagePreview && (imagePreview.mime.startsWith("image/")
+              ? <img className="preview" src={imagePreview.url} alt={active.title} />
+              : <iframe className="preview" title={active.title} src={imagePreview.url} sandbox="" />)}
+            {canDelete && <button className="delete-document" onClick={remove}>Delete document</button>}
+          </div>
+        )}
+      </section>
+      {status && <p role="status">{status}</p>}
+      {error && <p role="alert">{error}</p>}
+    </>
+  );
+}

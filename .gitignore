@@ -11,3 +11,4 @@ dist/
 storage/
 playwright-report/
 test-results/
+.coverage*

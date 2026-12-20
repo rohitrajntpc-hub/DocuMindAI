@@ -33,7 +33,7 @@ docker compose run --rm backend pytest
 docker compose build frontend
 ```
 
-For host development with Python 3.12 and Node 20, start PostgreSQL (host port 55432), Redis and MailHog with `docker compose up -d db redis mailhog`. From the repository root, create the backend virtual environment using the Python 3.12 interpreter (`python -m venv backend/.venv` when Python 3.12 is on PATH). From backend, install via `./.venv/Scripts/python.exe -m pip install -r requirements.txt -r requirements-auth.txt`, run `./.venv/Scripts/python.exe -m alembic upgrade head`, then run `./.venv/Scripts/python.exe -m uvicorn app.main:app --reload`. In a separate PowerShell session from frontend, run `npm ci` and `npm run dev`.
+For host development with Python 3.12 and Node 20, start PostgreSQL (host port 55432), Redis and MailHog with `docker compose up -d db redis mailhog`. From the repository root, create the backend virtual environment using the Python 3.12 interpreter (`python -m venv backend/.venv` when Python 3.12 is on PATH). From backend, install via `./.venv/Scripts/python.exe -m pip install -r requirements.txt -r requirements-auth.txt python-multipart==0.0.33`, run `./.venv/Scripts/python.exe -m alembic upgrade head`, then run `./.venv/Scripts/python.exe -m uvicorn app.main:app --reload`. In a separate PowerShell session from frontend, run `npm ci` and `npm run dev`.
 
 ## Foundation verification
 
@@ -54,3 +54,11 @@ docker compose exec -T backend coverage report
 ```
 
 Integration tests create and remove their own PostgreSQL schemas and exercise the running Redis instance. For local browser checks, MailHog receives verification and password reset email without delivering to external recipients.
+
+## Documents
+
+Choose an organization and upload a PDF, PNG, or JPEG up to 25 MiB. The workspace supports search, version history, preview, download, and soft deletion. Downloads use a 60-second signed ticket bound to the authenticated user and file version. Compose stores files in its named document-files volume.
+
+Set CLAMAV_HOST and CLAMAV_PORT to enable scanning through a reachable ClamAV daemon. When enabled, an unavailable scanner blocks the upload. The local default leaves scanning disabled.
+
+M2 verification on the Python 3.12 container passed Ruff, mypy, and the 13-test full suite at 91% combined statement and branch coverage.

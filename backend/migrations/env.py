@@ -1,28 +1,28 @@
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-from app.identity.models import Base
+from app.documents.models import Document
 from app.settings import Settings
 
 
 def run_migrations() -> None:
     url = Settings().database_url
     if context.is_offline_mode():
-        context.configure(url=url, target_metadata=Base.metadata, literal_binds=True)
+        context.configure(url=url, target_metadata=Document.metadata, literal_binds=True)
         with context.begin_transaction():
             context.run_migrations()
         return
 
     provided_connection = context.config.attributes.get("connection")
     if provided_connection is not None:
-        context.configure(connection=provided_connection, target_metadata=Base.metadata)
+        context.configure(connection=provided_connection, target_metadata=Document.metadata)
         with context.begin_transaction():
             context.run_migrations()
         return
 
     engine = create_engine(url, poolclass=pool.NullPool)
     with engine.connect() as connection:
-        context.configure(connection=connection, target_metadata=Base.metadata)
+        context.configure(connection=connection, target_metadata=Document.metadata)
         with context.begin_transaction():
             context.run_migrations()
     engine.dispose()

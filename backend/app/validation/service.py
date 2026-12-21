@@ -20,6 +20,7 @@ from app.validation.invoice import (
     value,
 )
 from app.validation.models import DuplicateMatch, InvoiceLineItem, InvoiceRecord, ValidationIssue
+from app.validation.risk import assess
 
 
 def active_invoices(organization_id: UUID) -> Select[tuple[InvoiceRecord]]:
@@ -47,7 +48,7 @@ def active_invoices(organization_id: UUID) -> Select[tuple[InvoiceRecord]]:
     )
 
 
-def detect(db: Session, invoice: InvoiceRecord, version: DocumentVersion) -> None:
+def detect(db: Session, invoice: InvoiceRecord, version: DocumentVersion) -> Decimal | None:
     candidates = active_invoices(invoice.organization_id).where(
         DocumentVersion.document_id != version.document_id
     )
@@ -77,6 +78,7 @@ def detect(db: Session, invoice: InvoiceRecord, version: DocumentVersion) -> Non
             DuplicateMatch.invoice_id == invoice.id,
         )
     )
+    strongest: Decimal | None = None
     for candidate in db.scalars(
         candidates.where(or_(*conditions)).order_by(same_hash.desc(), InvoiceRecord.id).limit(50)
     ):
@@ -94,15 +96,18 @@ def detect(db: Session, invoice: InvoiceRecord, version: DocumentVersion) -> Non
                 else "Similar invoice number and matching vendor and amount within seven days"
             )
         )
+        confidence = Decimal("1.000" if exact else "0.750")
+        strongest = confidence if strongest is None else max(strongest, confidence)
         db.add(
             DuplicateMatch(
                 organization_id=invoice.organization_id,
                 invoice_id=invoice.id,
                 matched_invoice_id=candidate.id,
-                confidence=Decimal("1.000" if exact else "0.750"),
+                confidence=confidence,
                 reason=reason,
             )
         )
+    return strongest
 
 
 def validate_version(
@@ -190,5 +195,10 @@ def validate_version(
         )
         for position, line in enumerate(fields.line_items or [], start=1)
     )
-    detect(db, invoice, version)
+    duplicate_confidence = detect(db, invoice, version)
+    risk = assess(
+        issues, duplicate_confidence, fields, vendor is None and bool(gstin or vendor_name)
+    )
+    invoice.risk_level = risk.level
+    invoice.risk_reasons = risk.reasons
     return invoice

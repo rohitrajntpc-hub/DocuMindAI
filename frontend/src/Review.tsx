@@ -5,7 +5,11 @@ type Field = { value?: string; evidence?: Evidence };
 type History = { actor_id: string; action: string; message: string | null; created_at: string };
 type Result = { status: string; fields: Record<string, Field | null>; history: History[] };
 type Issue = { code: string; field: string; reason: string; severity: string };
-type Findings = { issues: Issue[]; duplicates: { reason: string; confidence: string }[] };
+type Findings = {
+  issues: Issue[];
+  duplicates: { reason: string; confidence: string }[];
+  risk?: { level: "low" | "medium" | "high"; reasons: string[] } | null;
+};
 
 export function Review({
   documentPath,
@@ -103,6 +107,20 @@ export function Review({
   return (
     <section aria-label="Document review">
       <h3>Review</h3>
+      {findings?.risk && (
+        <>
+          <strong className={`risk-badge risk-${findings.risk.level}`}>
+            Risk: {findings.risk.level}
+          </strong>
+          {findings.risk.reasons.length > 0 && (
+            <ul aria-label="Risk reasons">
+              {findings.risk.reasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
       {error && <p role="alert">{error}</p>}
       {findings?.issues.length ? (
         <ul>

@@ -201,3 +201,19 @@ td {
     border-color: #38455a;
   }
 }
+.risk-badge {
+  display: inline-block;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid currentColor;
+  border-radius: 0.35rem;
+  text-transform: capitalize;
+}
+.risk-low {
+  color: #166534;
+}
+.risk-medium {
+  color: #854d0e;
+}
+.risk-high {
+  color: #991b1b;
+}

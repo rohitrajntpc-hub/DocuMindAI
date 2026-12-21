@@ -11,6 +11,7 @@ const doc = {
   id: "invoice",
   title: "Audit invoice.pdf",
   status: "confirmed",
+  risk_level: "high",
   created_at: "2026-01-01",
 };
 const stats = {
@@ -59,6 +60,7 @@ function fixtureFetch() {
       if (url.endsWith("/review"))
         return Response.json({
           status: "confirmed",
+          risk_level: "high",
           fields: { total: { value: "100.25" } },
           history: [],
         });
@@ -66,6 +68,7 @@ function fixtureFetch() {
         return Response.json({
           issues: [{ code: "tax", field: "tax_amount", reason: "Tax mismatch", severity: "error" }],
           duplicates: [],
+          risk: { level: "high", reasons: ["Invoice amounts do not reconcile."] },
         });
       if (url.endsWith("/analytics")) return Response.json(stats);
       if (url.includes("/audit?"))
@@ -178,8 +181,10 @@ it("Approval Center loads confirmed documents and exposes finance approval", asy
   render(<Documents organizations={[{ ...org, role: "finance_manager" }]} token="fixture" />);
   fireEvent.click(screen.getByRole("button", { name: "Approval Center" }));
   expect(await screen.findByRole("heading", { name: "Approval Center" })).toBeTruthy();
+  expect(await screen.findByText("Risk: high")).toBeTruthy();
   fireEvent.click(await screen.findByRole("button", { name: doc.title }));
   expect(await screen.findByRole("button", { name: /^Approve$/ })).toBeTruthy();
+  expect(await screen.findByText("Invoice amounts do not reconcile.")).toBeTruthy();
   expect(
     vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("status=confirmed")),
   ).toBe(true);

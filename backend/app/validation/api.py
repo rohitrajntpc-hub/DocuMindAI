@@ -16,6 +16,7 @@ from app.extraction.schema import LineItem
 from app.identity.api import Db
 from app.review.models import ApprovalWorkflow
 from app.validation.models import DuplicateMatch, InvoiceLineItem, InvoiceRecord, ValidationIssue
+from app.validation.risk import RiskAssessment
 from app.validation.service import active_invoices
 
 router = APIRouter(prefix="/organizations/{organization_id}", tags=["validation"])
@@ -37,6 +38,7 @@ class DuplicateView(BaseModel):
 class Findings(BaseModel):
     issues: list[IssueView]
     duplicates: list[DuplicateView]
+    risk: RiskAssessment | None = None
 
 
 @router.get("/documents/{document_id}/findings")
@@ -71,6 +73,11 @@ def findings(organization_id: UUID, document_id: UUID, db: Db, reader: Reader) -
         )
     )
     return Findings(
+        risk=(
+            RiskAssessment(level=invoice.risk_level, reasons=invoice.risk_reasons or [])
+            if invoice.risk_level
+            else None
+        ),
         issues=[
             IssueView(code=i.code, field=i.field, reason=i.reason, severity=i.severity)
             for i in issues

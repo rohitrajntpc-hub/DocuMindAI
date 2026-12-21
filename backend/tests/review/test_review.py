@@ -67,6 +67,11 @@ def test_human_confirmation_approval_and_audit(
         doc_id = doc.id
     endpoint = f"/organizations/{organization}/documents/{doc_id}/review"
     assert client.get(endpoint, headers=stranger).status_code == 403
+    before = client.get(endpoint, headers=owner).json()
+    assert before["status"] == "needs_review"
+    findings = client.get(endpoint.removesuffix("/review") + "/findings", headers=owner).json()
+    assert findings["risk"]["level"] == "high"
+    assert findings["risk"]["reasons"]
     assert (
         client.post(f"{endpoint}/decision", headers=owner, json={"action": "approve"}).status_code
         == 409

@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.identity.models import Base
+from app.validation.risk import RiskLevel
 
 
 class InvoiceRecord(Base):
@@ -30,6 +31,8 @@ class InvoiceRecord(Base):
     total: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
     invoice_date: Mapped[date | None] = mapped_column(Date)
     currency: Mapped[str] = mapped_column(String(3))
+    risk_level: Mapped[RiskLevel | None] = mapped_column(String(8))
+    risk_reasons: Mapped[list[str] | None] = mapped_column(JSONB)
 
 
 class ValidationIssue(Base):

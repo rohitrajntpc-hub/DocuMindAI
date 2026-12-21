@@ -8,7 +8,12 @@ import { Invoices } from "./Invoices";
 import { Settings } from "./Settings";
 
 export type Organization = { id: string; name: string; role: string };
-type DocumentRecord = { id: string; title: string; status: string };
+type DocumentRecord = {
+  id: string;
+  title: string;
+  status: string;
+  risk_level?: "low" | "medium" | "high" | null;
+};
 type Extracted = {
   status: string;
   provider: string | null;
@@ -396,6 +401,11 @@ export function Documents({
                         {item.title}
                       </button>
                       <span>{item.status}</span>
+                      {approvalQueue && item.risk_level && (
+                        <strong className={`risk-badge risk-${item.risk_level}`}>
+                          Risk: {item.risk_level}
+                        </strong>
+                      )}
                     </li>
                   ))}
                 </ul>

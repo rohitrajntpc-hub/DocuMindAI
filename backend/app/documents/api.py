@@ -9,11 +9,14 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
 
 from app.documents import repository, service
-from app.documents.models import DocumentVersion
+from app.documents.models import Document, DocumentVersion
 from app.documents.storage import LocalStorage, UploadError
 from app.identity.api import Config, Db, require_permission
 from app.identity.models import User
 from app.identity.security import signing_key, utcnow
+from app.validation.models import InvoiceRecord
+from app.validation.risk import RiskLevel
+from app.validation.service import active_invoices
 
 router = APIRouter(prefix="/organizations/{organization_id}/documents", tags=["documents"])
 Reader = Annotated[User, Depends(require_permission("documents:read"))]
@@ -28,6 +31,7 @@ class DocumentView(BaseModel):
     title: str
     status: str
     created_at: datetime
+    risk_level: RiskLevel | None = None
 
 
 class VersionView(BaseModel):
@@ -55,7 +59,24 @@ def list_documents(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> DocumentPage:
     docs, count = repository.list_documents(db, organization_id, q, status, limit, offset)
-    return DocumentPage(items=[DocumentView.model_validate(doc) for doc in docs], total=count)
+    risks = (
+        dict(
+            db.execute(
+                active_invoices(organization_id)
+                .with_only_columns(Document.id, InvoiceRecord.risk_level)
+                .where(Document.id.in_([doc.id for doc in docs]))
+            )
+            .tuples()
+            .all()
+        )
+        if docs
+        else {}
+    )
+    items = [
+        DocumentView.model_validate(doc).model_copy(update={"risk_level": risks.get(doc.id)})
+        for doc in docs
+    ]
+    return DocumentPage(items=items, total=count)
 
 
 @router.post("", status_code=201)

@@ -113,3 +113,29 @@ def test_gemini_null_candidate_falls_back_to_local(
     assert result["provider"] == "local"
     assert result["notes"] == "provider_unavailable"
     assert result["fields"].total is not None
+
+
+@pytest.mark.parametrize(
+    ("heading", "category"),
+    [
+        ("TAX INVOICE", "invoice"),
+        ("PURCHASE ORDER", "purchase_order"),
+        ("PAYMENT RECEIPT", "receipt"),
+        ("SERVICE AGREEMENT", "contract"),
+        ("MEETING MINUTES", "other"),
+    ],
+)
+def test_pipeline_classifies_supported_document_headings(
+    tmp_path: Path, heading: str, category: str
+) -> None:
+    path = tmp_path / "document.pdf"
+    with pymupdf.open() as document:
+        document.new_page().insert_text((50, 50), f"{heading}\nVendor: Document Fixture")
+        document.save(path)
+    result = run(path, "application/pdf", LocalProvider())
+    assert result["document_type"] == category
+    if category == "invoice":
+        assert result["fields"].vendor_name is not None
+    else:
+        assert result["notes"] == "manual_review"
+        assert result["fields"].vendor_name is None

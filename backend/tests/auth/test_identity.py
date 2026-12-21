@@ -1,5 +1,6 @@
 from datetime import timedelta
-from uuid import uuid4
+from pathlib import Path
+from uuid import UUID, uuid4
 
 import jwt
 import pytest
@@ -9,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from app.documents.models import Document
 from app.identity import api, security
 from app.identity.models import AuditLog, User
 from app.settings import Settings
@@ -209,3 +211,62 @@ def test_validation_response_omits_password(client: TestClient) -> None:
     )
     assert result.status_code == 422
     assert supplied not in result.text
+
+
+@pytest.mark.parametrize(
+    ("role", "can_write", "can_approve"),
+    [("finance_manager", False, True), ("accountant", True, False)],
+)
+def test_finance_and_accountant_permissions_differ_by_organization(
+    client: TestClient,
+    deliveries: dict,
+    database: Engine,
+    settings: Settings,
+    tmp_path: Path,
+    role: str,
+    can_write: bool,
+    can_approve: bool,
+) -> None:
+    settings.document_storage = tmp_path
+    owner = verified(client, deliveries)
+    email = "role-matrix@example.com"
+    actor = verified(client, deliveries, email)
+    scope = f"/organizations/{organization_id(client, owner)}"
+    other_scope = f"/organizations/{organization_id(client, actor)}"
+    owner_headers, actor_headers = authorize(owner), authorize(actor)
+    assert client.get(f"{scope}/documents", headers=actor_headers).status_code == 403
+    assert (
+        client.put(
+            f"{scope}/members", headers=owner_headers, json={"email": email, "role": role}
+        ).status_code
+        == 200
+    )
+
+    fixture = {"file": ("role.pdf", b"%PDF-1.7\nRole test fixture")}
+    target = client.post(f"{scope}/documents", headers=owner_headers, files=fixture)
+    assert target.status_code == 201
+    document_id = UUID(target.json()["id"])
+    with Session(database) as db:
+        db.get_one(Document, document_id).status = "confirmed"
+        db.commit()
+
+    assert client.get(f"{scope}/documents/{document_id}", headers=actor_headers).status_code == 200
+    assert (
+        client.delete(f"{scope}/documents/{document_id}", headers=actor_headers).status_code == 403
+    )
+    assert client.get(f"{scope}/settings", headers=actor_headers).status_code == 403
+    assert client.post(f"{scope}/documents", headers=actor_headers, files=fixture).status_code == (
+        201 if can_write else 403
+    )
+    assert client.post(
+        f"{scope}/documents/{document_id}/review/decision",
+        headers=actor_headers,
+        json={"action": "approve"},
+    ).status_code == (200 if can_approve else 403)
+    assert client.get(f"{scope}/reports/invoices/csv", headers=actor_headers).status_code == (
+        200 if can_approve else 403
+    )
+    assert client.post(
+        f"{scope}/purchasing/vendors", headers=actor_headers, json={"name": "Role test supplier"}
+    ).status_code == (201 if can_approve else 403)
+    assert client.get(f"{other_scope}/settings", headers=actor_headers).status_code == 200

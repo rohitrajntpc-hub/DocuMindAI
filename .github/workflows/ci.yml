@@ -30,7 +30,9 @@ jobs:
       - name: Lint Python
         run: docker compose exec -T backend ruff check .
       - name: Type-check Python
-        run: docker compose exec -T backend mypy app
+        run: docker compose exec -T backend mypy app scripts/provision_api_role.py
+      - name: Verify tenant, token, and upload security
+        run: docker compose exec -T worker pytest tests/security -x -q
       - name: Test Python with coverage
         run: docker compose exec -T worker coverage run --source app --branch -m pytest -q
       - name: Install frontend dependencies

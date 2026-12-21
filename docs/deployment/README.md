@@ -27,6 +27,22 @@ docker compose run --rm migrate alembic current
 
 Deploy a single migration runner during upgrades of a replicated environment. Review destructive operations and restore plans before a downgrade.
 
+### Release 0012 preflight
+
+1. Back up PostgreSQL and the document volume together and rehearse restore in QA. Keep the previous application release available.
+2. Apply migrations through 0012_approval_threshold with the migration identity. Confirm that the restricted API role can read the normalized evidence and line tables. These tables have tenant policies.
+3. Verify the external HTTPS and authenticated SMTP relay settings. Review database-role grants for both API and worker, and rotate the historic local PostgreSQL credential before reusing any copied environment.
+4. Start the release and check health and readiness through the configured HTTPS origin.
+
+~~~powershell
+docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
+$origin = $env:PUBLIC_WEB_URL.TrimEnd('/')
+Invoke-RestMethod -Uri "$origin/api/health"
+Invoke-RestMethod -Uri "$origin/api/ready"
+~~~
+
+Run a synthetic invoice through upload, review, approval and SMTP delivery in the destination QA environment. Test the threshold for both configured currency and different currency. In a failure, preserve logs and restore the known-good release or rehearse restoration from the paired backups before a database downgrade.
+
 ## Checkout verification
 
 Run the normal Compose stack, then verify the backend inside Linux containers and the browser from PowerShell. Browser tests create test accounts and documents, so point them at a dedicated QA deployment.
@@ -34,6 +50,7 @@ Run the normal Compose stack, then verify the backend inside Linux containers an
 ```powershell
 docker compose exec -T backend ruff check .
 docker compose exec -T backend mypy app
+docker compose exec -T worker pytest tests/security -x -q
 docker compose exec -T worker coverage run --source app --branch -m pytest -q
 docker compose exec -T worker coverage report
 Set-Location frontend
@@ -57,3 +74,6 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm --no-de
 ```
 
 The local API connects with its dedicated login. The bootstrap and current background worker use the PostgreSQL owner. Keep those services isolated from user-facing network access.
+## Hosted CI status
+
+The GitHub Actions workflow includes a dedicated security step. This checkout has no configured Git remote. Hosted Actions and a production rollout could not be verified from this PC. Local results and unverified deployment checks are recorded in [completion status](../COMPLETION_STATUS.md).

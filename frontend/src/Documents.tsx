@@ -4,10 +4,11 @@ import { Review } from "./Review";
 import { Metrics } from "./Metrics";
 import { Purchasing } from "./Purchasing";
 import { Matching } from "./Matching";
+import { Invoices } from "./Invoices";
 import { Settings } from "./Settings";
 
 export type Organization = { id: string; name: string; role: string };
-type DocumentRecord = { id: string; title: string; status: string; created_at: string };
+type DocumentRecord = { id: string; title: string; status: string };
 type Extracted = {
   status: string;
   provider: string | null;
@@ -34,7 +35,7 @@ export function Documents({
   const organization = organizations.find((org) => org.id === selected);
   const [query, setQuery] = useState("");
   const [view, setView] = useState<
-    "documents" | "approvals" | "analytics" | "audit" | "purchasing" | "settings"
+    "documents" | "approvals" | "invoices" | "analytics" | "audit" | "purchasing" | "settings"
   >("documents");
   const [statusFilter, setStatusFilter] = useState("");
   const [offset, setOffset] = useState(0);
@@ -294,6 +295,7 @@ export function Documents({
         {canApprove && (
           <button onClick={() => openDocumentView("approvals")}>Approval Center</button>
         )}
+        <button onClick={() => setView("invoices")}>Invoices</button>
         <button onClick={() => setView("analytics")}>Analytics</button>
         <button onClick={() => setView("purchasing")}>Purchasing</button>
         <button onClick={() => setView("settings")}>Settings</button>
@@ -301,7 +303,18 @@ export function Documents({
           <button onClick={() => setView("audit")}>Audit log</button>
         )}
       </nav>
-      {view === "settings" ? (
+      {view === "invoices" ? (
+        <Invoices
+          key={selected}
+          organization={selected}
+          token={token}
+          onOpen={(invoice) => {
+            openDocumentView("documents");
+            setStatusFilter("");
+            setActive({ id: invoice.document_id, title: invoice.title, status: invoice.status });
+          }}
+        />
+      ) : view === "settings" ? (
         <Settings
           organization={selected}
           token={token}

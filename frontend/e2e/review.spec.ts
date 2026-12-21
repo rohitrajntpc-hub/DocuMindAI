@@ -87,4 +87,9 @@ test("register, verify, upload, review and approve an invoice", async ({ page, r
   await expect(approve).toBeEnabled({ timeout: 25_000 });
   await approve.click({ timeout: 15_000 });
   await expect(page.getByText("Status · approved")).toBeVisible();
+  await page.getByRole("button", { name: "Invoices", exact: true }).click();
+  const record = page.getByRole("row").filter({ hasText: "browser-test-invoice.pdf" });
+  await expect(record).toContainText("E2E-100");
+  await expect(record).toContainText("INR 118.00");
+  await expect(record).toContainText("approved");
 });

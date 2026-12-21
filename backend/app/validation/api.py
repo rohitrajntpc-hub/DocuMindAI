@@ -1,17 +1,22 @@
+from datetime import date
 from decimal import Decimal
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.documents import repository, service
+from app.documents.models import Document, DocumentVersion
 from app.extraction.api import Reader
+from app.extraction.models import ExtractionResult
 from app.identity.api import Db
+from app.review.models import ApprovalWorkflow
 from app.validation.models import DuplicateMatch, InvoiceRecord, ValidationIssue
 from app.validation.service import active_invoices
 
-router = APIRouter(prefix="/organizations/{organization_id}/documents", tags=["validation"])
+router = APIRouter(prefix="/organizations/{organization_id}", tags=["validation"])
 
 
 class IssueView(BaseModel):
@@ -32,7 +37,7 @@ class Findings(BaseModel):
     duplicates: list[DuplicateView]
 
 
-@router.get("/{document_id}/findings")
+@router.get("/documents/{document_id}/findings")
 def findings(organization_id: UUID, document_id: UUID, db: Db, reader: Reader) -> Findings:
     service.get_document(db, organization_id, document_id)
     version = db.scalar(repository.versions(db, organization_id, document_id).limit(1))
@@ -74,4 +79,62 @@ def findings(organization_id: UUID, document_id: UUID, db: Db, reader: Reader) -
             )
             for d in duplicates
         ],
+    )
+
+
+class InvoiceSummary(BaseModel):
+    document_id: UUID
+    title: str
+    status: str
+    number: str | None
+    vendor: str | None
+    invoice_date: date | None
+    total: Decimal | None
+    currency: str
+
+
+class InvoicePage(BaseModel):
+    items: list[InvoiceSummary]
+    has_more: bool
+
+
+@router.get("/invoices")
+def invoice_register(
+    organization_id: UUID,
+    db: Db,
+    reader: Reader,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> InvoicePage:
+    fields = func.coalesce(ApprovalWorkflow.edited_fields, ExtractionResult.fields)
+    query = (
+        active_invoices(organization_id)
+        .with_only_columns(
+            Document.id.label("document_id"),
+            Document.title,
+            Document.status,
+            fields["invoice_number"]["value"].as_string().label("number"),
+            fields["vendor_name"]["value"].as_string().label("vendor"),
+            InvoiceRecord.invoice_date,
+            InvoiceRecord.total,
+            InvoiceRecord.currency,
+        )
+        .outerjoin(
+            ExtractionResult,
+            (ExtractionResult.document_version_id == DocumentVersion.id)
+            & (ExtractionResult.organization_id == organization_id),
+        )
+        .outerjoin(
+            ApprovalWorkflow,
+            (ApprovalWorkflow.document_version_id == DocumentVersion.id)
+            & (ApprovalWorkflow.organization_id == organization_id),
+        )
+        .order_by(InvoiceRecord.invoice_date.desc().nulls_last(), InvoiceRecord.id)
+        .limit(limit + 1)
+        .offset(offset)
+    )
+    rows = db.execute(query).mappings().all()
+    return InvoicePage(
+        items=[InvoiceSummary.model_validate(row) for row in rows[:limit]],
+        has_more=len(rows) > limit,
     )

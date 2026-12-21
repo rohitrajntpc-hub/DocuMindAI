@@ -37,6 +37,22 @@ function fixtureFetch() {
     vi.fn(async (url: string) => {
       if (url.endsWith("/auth/refresh")) return new Response("{}", { status: 401 });
       if (url.includes("/documents?")) return Response.json({ items: [doc], total: 1 });
+      if (url.includes("/invoices?"))
+        return Response.json({
+          items: [
+            {
+              document_id: doc.id,
+              title: doc.title,
+              status: doc.status,
+              number: "INV-021",
+              vendor: "Example Supplies",
+              invoice_date: null,
+              total: "14.25",
+              currency: "INR",
+            },
+          ],
+          has_more: false,
+        });
       if (url.endsWith("/versions")) return Response.json([]);
       if (url.endsWith("/extraction"))
         return Response.json({ status: "confirmed", document_type: "invoice" });
@@ -174,4 +190,15 @@ it("Viewer has no Approval Center navigation", () => {
   fixtureFetch();
   render(<Documents organizations={[{ ...org, role: "viewer" }]} token="fixture" />);
   expect(screen.queryByRole("button", { name: "Approval Center" })).toBeNull();
+});
+
+it("Invoices renders live-response fields and opens the source document", async () => {
+  fixtureFetch();
+  render(<Documents organizations={[org]} token="fixture" />);
+  fireEvent.click(screen.getByRole("button", { name: "Invoices" }));
+  expect(await screen.findByText("INV-021")).toBeTruthy();
+  expect(screen.getByText("Example Supplies")).toBeTruthy();
+  expect(screen.getByText("INR 14.25")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: doc.title }));
+  expect(await screen.findByRole("heading", { name: doc.title })).toBeTruthy();
 });

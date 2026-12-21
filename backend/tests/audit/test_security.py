@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 from pathlib import Path
 from uuid import UUID
 
@@ -58,8 +59,6 @@ def test_audit_tenant_boundary_for_documents_invoice_data_audit_and_exports(
     scope_a, headers_a = account(client, deliveries, "audit-a@example.com")
     scope_b, headers_b = account(client, deliveries, "audit-b@example.com")
     doc_b = upload(client, scope_b, headers_b, "tenant-b-invoice.pdf")
-    from decimal import Decimal
-
     from app.documents.models import DocumentVersion
 
     with Session(database) as db:
@@ -313,3 +312,75 @@ def test_duplicate_findings_only_include_current_active_invoices(
             )
         )
         assert len(stored) == 1
+
+
+def test_invoice_register_excludes_other_tenants_and_inactive_versions(
+    client: TestClient,
+    deliveries: dict,
+    database: Engine,
+    settings: Settings,
+    tmp_path: Path,
+) -> None:
+    from app.documents.models import DocumentVersion
+    from app.extraction.models import ExtractionResult
+    from app.extraction.providers import LocalProvider
+
+    settings.document_storage = tmp_path
+    scope, owner = account(client, deliveries, "register-a@example.com")
+    other_scope, other = account(client, deliveries, "register-b@example.com")
+    visible = upload(client, scope, owner, "Visible.pdf")
+    replaced = upload(client, scope, owner, "Replaced.pdf")
+    deleted = upload(client, scope, owner, "Deleted.pdf")
+    foreign = upload(client, other_scope, other, "Foreign.pdf")
+    fields = LocalProvider().extract(
+        ["INVOICE\nInvoice Number: INV-021\nVendor: Example Supplies\nTotal: 14.25"]
+    )
+    with Session(database) as db:
+        for identity in (visible, replaced, deleted, foreign):
+            version = db.scalar(
+                select(DocumentVersion).where(DocumentVersion.document_id == UUID(identity))
+            )
+            assert version is not None
+            db.add(
+                ExtractionResult(
+                    organization_id=version.organization_id,
+                    document_version_id=version.id,
+                    document_type="invoice",
+                    provider="local",
+                    fields=fields.model_dump(mode="json"),
+                )
+            )
+            db.add(
+                InvoiceRecord(
+                    organization_id=version.organization_id,
+                    document_version_id=version.id,
+                    vendor_key="examplesupplies",
+                    invoice_key="inv021",
+                    content_sha256=version.content_sha256,
+                    total=Decimal("14.25"),
+                    currency="INR",
+                )
+            )
+        db.commit()
+    assert client.delete(f"{scope}/documents/{deleted}", headers=owner).status_code == 204
+    assert (
+        client.post(
+            f"{scope}/documents/{replaced}/versions",
+            headers=owner,
+            files={"file": ("new.pdf", PDF)},
+        ).status_code
+        == 201
+    )
+
+    assert client.get(f"{scope}/invoices", headers=other).status_code == 403
+    response = client.get(f"{scope}/invoices?limit=1", headers=owner)
+    assert response.status_code == 200, response.text
+    page = response.json()
+    assert page["has_more"] is False
+    assert len(page["items"]) == 1
+    item = page["items"][0]
+    assert item["document_id"] == visible
+    assert item["number"] == "INV-021"
+    assert item["vendor"] == "Example Supplies"
+    assert item["total"] == "14.25"
+    assert client.get(f"{scope}/invoices?offset=1", headers=owner).json()["items"] == []

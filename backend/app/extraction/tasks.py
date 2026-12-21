@@ -68,7 +68,12 @@ def process(job_id: str, org_id: str) -> None:
             provider = GeminiProvider(
                 config.gemini_api_key.get_secret_value(), config.gemini_model, redact
             )
+    try:
         path = LocalStorage(config.document_storage).path(version.storage_key)
+    except ValueError:
+        with Session(engine()) as db:
+            finish(db, identity, organization_id, lease_id, error="invalid_storage_key")
+        return
     try:
         result = run(path, version.mime_type, provider)
     except ExtractionError as exc:

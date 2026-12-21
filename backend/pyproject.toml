@@ -12,6 +12,25 @@ strict = true
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = [
+    "security: security coverage",
+    "financial: financial coverage",
+    "pipeline: pipeline coverage",
+    "api: api coverage",
+    "frontend: frontend coverage",
+    "edge: edge coverage",
+    "auth_matrix: auth matrix coverage",
+    "tenant_matrix: tenant matrix coverage",
+    "storage_matrix: storage matrix coverage",
+    "extraction_matrix: extraction matrix coverage",
+    "finance_matrix: finance matrix coverage",
+    "duplicate_matrix: duplicate matrix coverage",
+    "po_matrix: po matrix coverage",
+    "approval_matrix: approval matrix coverage",
+    "audit_matrix: audit matrix coverage",
+    "analytics_matrix: analytics matrix coverage",
+    "robustness_matrix: robustness matrix coverage",
+]
 
 [[tool.mypy.overrides]]
 module = ["celery", "celery.*", "pymupdf"]

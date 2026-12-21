@@ -47,6 +47,7 @@ export function Documents({
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const preview = useRef<string>(undefined);
+  const pendingPreview = useRef<AbortController>();
   const [imagePreview, setImagePreview] = useState<{ url: string; mime: string }>();
   const path = `/api/organizations/${selected}/documents`;
   const canUpload =
@@ -68,6 +69,8 @@ export function Documents({
   );
 
   const clearPreview = useCallback(() => {
+    pendingPreview.current?.abort();
+    pendingPreview.current = undefined;
     if (preview.current) URL.revokeObjectURL(preview.current);
     preview.current = undefined;
     setImagePreview(undefined);
@@ -75,6 +78,7 @@ export function Documents({
 
   useEffect(
     () => () => {
+      pendingPreview.current?.abort();
       if (preview.current) URL.revokeObjectURL(preview.current);
     },
     [],
@@ -194,14 +198,25 @@ export function Documents({
   async function openVersion(version: Version, inline: boolean) {
     if (!active) return;
     setError("");
+    const controller = inline ? new AbortController() : undefined;
+    if (controller) {
+      pendingPreview.current?.abort();
+      pendingPreview.current = controller;
+    }
     try {
       const versionUrl = `${path}/${active.id}/versions/${version.number}`;
-      const grant = await call(`${versionUrl}/download-ticket`, { method: "POST" });
+      const grant = await call(`${versionUrl}/download-ticket`, {
+        method: "POST",
+        signal: controller?.signal,
+      });
       const { ticket } = (await grant.json()) as { ticket: string };
       const response = await call(`${versionUrl}/content?inline=${inline}`, {
         headers: { "X-Download-Ticket": ticket },
+        signal: controller?.signal,
       });
-      const url = URL.createObjectURL(await response.blob());
+      const blob = await response.blob();
+      if (controller?.signal.aborted) return;
+      const url = URL.createObjectURL(blob);
       if (inline) {
         clearPreview();
         preview.current = url;
@@ -214,7 +229,9 @@ export function Documents({
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
     } catch (problem) {
-      feedback(problem);
+      if (!controller?.signal.aborted) feedback(problem);
+    } finally {
+      if (controller === pendingPreview.current) pendingPreview.current = undefined;
     }
   }
 

@@ -91,6 +91,7 @@ def analytics(organization_id: UUID, db: Db, reader: Reader) -> Analytics:
             .where(
                 DuplicateMatch.organization_id == organization_id,
                 DuplicateMatch.invoice_id.in_(invoices),
+                DuplicateMatch.matched_invoice_id.in_(invoices),
             )
         )
         or 0

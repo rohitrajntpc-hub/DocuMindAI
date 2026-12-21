@@ -12,7 +12,7 @@ from app.documents import api as document_api
 from app.documents.storage import LocalStorage
 from app.identity.security import utcnow
 from app.settings import Settings
-from app.validation.models import InvoiceRecord
+from app.validation.models import DuplicateMatch, InvoiceRecord
 
 PDF = b"%PDF-1.7\nAudit test fixture\n%%EOF"
 PASSWORD = "isolated audit fixture password"
@@ -220,7 +220,9 @@ def test_audit_download_ticket_expires(
     )
 
 
-def test_duplicate_file_uploads_persist_an_exact_match(
+@pytest.mark.parametrize("retire", ["delete", "replace"])
+def test_duplicate_findings_only_include_current_active_invoices(
+    retire: str,
     client: TestClient,
     deliveries: dict,
     database: Engine,
@@ -243,8 +245,8 @@ def test_duplicate_file_uploads_persist_an_exact_match(
             "INVOICE\nVendor: Audit Vendor\nInvoice Number: AUD-01\nTotal: 10.00",
         )
         content = document.tobytes()
-    ids = []
-    for _ in range(2):
+
+    def process_upload() -> str:
         response = client.post(
             f"{scope}/documents",
             headers=headers,
@@ -252,7 +254,6 @@ def test_duplicate_file_uploads_persist_an_exact_match(
         )
         assert response.status_code == 201
         doc_id = response.json()["id"]
-        ids.append(doc_id)
         with Session(database) as db:
             version = db.scalar(
                 select(DocumentVersion).where(DocumentVersion.document_id == UUID(doc_id))
@@ -272,9 +273,43 @@ def test_duplicate_file_uploads_persist_an_exact_match(
                 taken[0].lease_id,
                 state=run(path, version.mime_type, LocalProvider()),
             )
-    assert ids[0] != ids[1]
-    duplicates = client.get(f"{scope}/documents/{ids[1]}/findings", headers=headers).json()[
-        "duplicates"
-    ]
+        return doc_id
+
+    first, second = process_upload(), process_upload()
+
+    def matches(document_id: str) -> list[dict]:
+        response = client.get(f"{scope}/documents/{document_id}/findings", headers=headers)
+        assert response.status_code == 200, response.text
+        return response.json()["duplicates"]
+
+    duplicates = matches(second)
     assert len(duplicates) == 1
     assert duplicates[0]["reason"] == "Identical document content"
+    if retire == "delete":
+        response = client.delete(f"{scope}/documents/{first}", headers=headers)
+        assert response.status_code == 204
+    else:
+        response = client.post(
+            f"{scope}/documents/{first}/versions",
+            headers=headers,
+            files={"file": ("new.pdf", PDF)},
+        )
+        assert response.status_code == 201, response.text
+
+    assert matches(second) == []
+    analytics = client.get(f"{scope}/analytics", headers=headers)
+    assert analytics.status_code == 200
+    assert analytics.json()["duplicate_warnings"] == 0
+
+    third = process_upload()
+    assert len(matches(third)) == 1
+    with Session(database) as db:
+        stored = list(
+            db.scalars(
+                select(DuplicateMatch)
+                .join(InvoiceRecord, InvoiceRecord.id == DuplicateMatch.invoice_id)
+                .join(DocumentVersion, DocumentVersion.id == InvoiceRecord.document_version_id)
+                .where(DocumentVersion.document_id == UUID(third))
+            )
+        )
+        assert len(stored) == 1

@@ -2,8 +2,8 @@ from datetime import timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, delete, func, literal, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import ColumnElement, Select, and_, delete, func, literal, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from app.documents.models import Document, DocumentVersion
 from app.extraction.schema import InvoiceFields
@@ -13,24 +13,34 @@ from app.validation.invoice import InvoiceFacts, normalize, validate, value
 from app.validation.models import DuplicateMatch, InvoiceRecord, ValidationIssue
 
 
-def detect(db: Session, invoice: InvoiceRecord, version: DocumentVersion) -> None:
-    candidates = (
-        select(InvoiceRecord)
-        .join(
-            DocumentVersion,
-            InvoiceRecord.document_version_id == DocumentVersion.id,
-        )
-        .join(
-            Document,
-            Document.id == DocumentVersion.document_id,
-        )
+def active_invoices(organization_id: UUID) -> Select[tuple[InvoiceRecord]]:
+    newer = aliased(DocumentVersion)
+    has_newer_version = (
+        select(newer.id)
         .where(
-            InvoiceRecord.organization_id == invoice.organization_id,
-            DocumentVersion.organization_id == invoice.organization_id,
-            Document.organization_id == invoice.organization_id,
-            DocumentVersion.document_id != version.document_id,
-            Document.deleted_at.is_(None),
+            newer.organization_id == organization_id,
+            newer.document_id == DocumentVersion.document_id,
+            newer.number > DocumentVersion.number,
         )
+        .exists()
+    )
+    return (
+        select(InvoiceRecord)
+        .join(DocumentVersion, InvoiceRecord.document_version_id == DocumentVersion.id)
+        .join(Document, Document.id == DocumentVersion.document_id)
+        .where(
+            InvoiceRecord.organization_id == organization_id,
+            DocumentVersion.organization_id == organization_id,
+            Document.organization_id == organization_id,
+            Document.deleted_at.is_(None),
+            ~has_newer_version,
+        )
+    )
+
+
+def detect(db: Session, invoice: InvoiceRecord, version: DocumentVersion) -> None:
+    candidates = active_invoices(invoice.organization_id).where(
+        DocumentVersion.document_id != version.document_id
     )
     same_hash = InvoiceRecord.content_sha256 == invoice.content_sha256
     conditions: list[ColumnElement[bool]] = [same_hash]

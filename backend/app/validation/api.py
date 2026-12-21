@@ -9,6 +9,7 @@ from app.documents import repository, service
 from app.extraction.api import Reader
 from app.identity.api import Db
 from app.validation.models import DuplicateMatch, InvoiceRecord, ValidationIssue
+from app.validation.service import active_invoices
 
 router = APIRouter(prefix="/organizations/{organization_id}/documents", tags=["validation"])
 
@@ -57,6 +58,9 @@ def findings(organization_id: UUID, document_id: UUID, db: Db, reader: Reader) -
         select(DuplicateMatch).where(
             DuplicateMatch.organization_id == organization_id,
             DuplicateMatch.invoice_id == invoice.id,
+            DuplicateMatch.matched_invoice_id.in_(
+                active_invoices(organization_id).with_only_columns(InvoiceRecord.id)
+            ),
         )
     )
     return Findings(

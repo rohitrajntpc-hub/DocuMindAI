@@ -133,13 +133,24 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
         quantity = value(line.quantity)
         price = parse_money(value(line.unit_price))
         line_total = parse_money(value(line.total))
+        valid_quantity = bool(re.fullmatch(r"\d{1,12}(?:\.\d{1,6})?", quantity))
+        if not valid_quantity:
+            flag(
+                "invalid_quantity",
+                f"line_items.{index}.quantity",
+                "Quantity is missing or invalid.",
+            )
+        if price is None:
+            flag(
+                "invalid_money",
+                f"line_items.{index}.unit_price",
+                "Unit price is missing or invalid.",
+            )
+        if line_total is None:
+            flag("invalid_money", f"line_items.{index}.total", "Line total is missing or invalid.")
         if line_total is not None:
             line_totals.append(line_total)
-        if (
-            re.fullmatch(r"\d{1,12}(?:\.\d{1,6})?", quantity)
-            and price is not None
-            and line_total is not None
-        ):
+        if valid_quantity and price is not None and line_total is not None:
             if (Decimal(quantity) * price).quantize(CENTS) != line_total:
                 flag(
                     "line_mismatch",

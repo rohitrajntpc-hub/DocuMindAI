@@ -41,3 +41,25 @@ def test_invoice_validation_flags_mismatches() -> None:
     assert {"due_before_invoice", "tax_mismatch", "total_mismatch"} <= {
         issue.code for issue in facts.issues
     }
+
+
+def test_line_items_flag_invalid_numbers_without_changing_source() -> None:
+    fields = InvoiceFields.model_validate(
+        {
+            "line_items": [
+                {
+                    "quantity": field("unknown"),
+                    "unit_price": field("10.001"),
+                    "total": field("99.999"),
+                }
+            ],
+        }
+    )
+    before = fields.model_dump()
+    facts = validate(fields, "IN")
+    assert {issue.field for issue in facts.issues} >= {
+        "line_items.1.quantity",
+        "line_items.1.unit_price",
+        "line_items.1.total",
+    }
+    assert fields.model_dump() == before

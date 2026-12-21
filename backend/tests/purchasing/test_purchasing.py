@@ -1,3 +1,5 @@
+import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 
 PASSWORD = "purchasing workflow password"
@@ -67,3 +69,27 @@ def test_purchase_order_and_receipt_scope(client: TestClient, deliveries: dict) 
         ).status_code
         == 409
     )
+
+
+def test_receipt_import_rejects_oversized_body_before_form_parsing(
+    client: TestClient, deliveries: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scope, owner = organization(client, deliveries, "receipt-limit@example.com")
+
+    parse_calls = 0
+    parse_form = Request._get_form
+
+    async def observe_form(request: Request, **kwargs):
+        nonlocal parse_calls
+        parse_calls += 1
+        return await parse_form(request, **kwargs)
+
+    monkeypatch.setattr(Request, "_get_form", observe_form)
+    response = client.post(
+        f"{scope}/receipts/import",
+        headers=owner,
+        files={"file": ("oversized.csv", b"x" * 200_000, "text/csv")},
+    )
+    assert response.status_code == 413
+    assert response.json() == {"detail": "Receipt CSV exceeds 128 KB"}
+    assert parse_calls == 0

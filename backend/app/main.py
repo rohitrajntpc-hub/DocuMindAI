@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.documents.api import router as documents_router
-from app.documents.limits import DocumentUploadLimit
+from app.documents.limits import UploadBodyLimit
 from app.documents.storage import UploadError
 from app.extraction.api import router as extraction_router
 from app.identity.api import redis_client, router
@@ -41,7 +41,7 @@ app.include_router(metrics_router)
 app.include_router(purchasing_router)
 app.include_router(reporting_router)
 app.include_router(settings_router)
-app.add_middleware(DocumentUploadLimit, maximum=Settings().document_max_bytes + 65536)
+app.add_middleware(UploadBodyLimit, document_maximum=Settings().document_max_bytes)
 
 
 @app.exception_handler(UploadError)

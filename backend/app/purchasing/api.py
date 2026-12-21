@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.documents.limits import RECEIPT_CSV_MAX_BYTES, RECEIPT_LIMIT_DETAIL
 from app.documents.storage import UploadError
 from app.identity.api import Db, require_permission
 from app.identity.models import User
@@ -210,9 +211,9 @@ def csv_receipts(
     actor: Manager,
     file: Annotated[UploadFile, File()],
 ) -> list[ReceiptView]:
-    raw = file.file.read(128001)
-    if len(raw) > 128000:
-        raise UploadError(413, "Receipt CSV exceeds 128 KB")
+    raw = file.file.read(RECEIPT_CSV_MAX_BYTES + 1)
+    if len(raw) > RECEIPT_CSV_MAX_BYTES:
+        raise UploadError(413, RECEIPT_LIMIT_DETAIL)
     try:
         csv_rows = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
         expected = {"item_id", "reference", "received_on", "quantity"}

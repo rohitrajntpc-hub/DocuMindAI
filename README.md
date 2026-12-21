@@ -102,7 +102,7 @@ docker compose exec -T backend python -m scripts.seed_demo --demo --fixtures /tm
 
 ## Purchasing
 
-Organization administrators and finance managers can add vendors, create purchase orders, and record goods receipts. Receipt CSV imports require item_id, reference, received_on, and quantity. Open a document and run the match to compare its extracted or reviewed fields against the order and received quantities.
+Organization administrators and finance managers can add vendors, create purchase orders, and record goods receipts. Receipt CSV imports require item_id, reference, received_on, and quantity. The CSV file limit is 128 KB. The API bounds the multipart body before parsing and allows room for multipart headers. Open a document and run the match to compare its extracted or reviewed fields against the order and received quantities.
 
 ## Reports and settings
 

@@ -1,6 +1,8 @@
 import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 
 PASSWORD = "purchasing workflow password"
 
@@ -93,3 +95,47 @@ def test_receipt_import_rejects_oversized_body_before_form_parsing(
     assert response.status_code == 413
     assert response.json() == {"detail": "Receipt CSV exceeds 128 KB"}
     assert parse_calls == 0
+
+
+def test_order_list_fetches_items_once_per_page(
+    client: TestClient, deliveries: dict, database: Engine
+) -> None:
+    scope, owner = organization(client, deliveries, "order-list@example.com")
+    vendor = client.post(f"{scope}/vendors", headers=owner, json={"name": "Supplier"})
+    assert vendor.status_code == 201
+    for number in ("PO-A", "PO-B"):
+        order = client.post(
+            f"{scope}/orders",
+            headers=owner,
+            json={
+                "number": number,
+                "vendor_id": vendor.json()["id"],
+                "currency": "INR",
+                "order_date": "2026-01-01",
+                "items": [
+                    {"description": f"{number} line one", "quantity": "1", "unit_price": "10"},
+                    {"description": f"{number} line two", "quantity": "2", "unit_price": "10"},
+                ],
+            },
+        )
+        assert order.status_code == 201, order.text
+
+    item_queries = []
+
+    def count_item_query(conn, cursor, statement, parameters, context, executemany) -> None:
+        if "FROM purchase_order_items" in statement:
+            item_queries.append(statement)
+
+    event.listen(database, "before_cursor_execute", count_item_query)
+    try:
+        response = client.get(f"{scope}/orders", headers=owner)
+    finally:
+        event.remove(database, "before_cursor_execute", count_item_query)
+    assert response.status_code == 200, response.text
+    assert {
+        row["number"]: [item["description"] for item in row["items"]] for row in response.json()
+    } == {
+        "PO-A": ["PO-A line one", "PO-A line two"],
+        "PO-B": ["PO-B line one", "PO-B line two"],
+    }
+    assert len(item_queries) == 1

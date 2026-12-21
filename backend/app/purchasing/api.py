@@ -77,15 +77,25 @@ def create_vendor(organization_id: UUID, body: VendorInput, db: Db, actor: Manag
     return vendor_view(row)
 
 
-def order_view(db: Db, order: PurchaseOrder) -> OrderView:
-    items = db.scalars(
-        select(PurchaseOrderItem)
-        .where(
-            PurchaseOrderItem.organization_id == order.organization_id,
-            PurchaseOrderItem.purchase_order_id == order.id,
+def order_items(
+    db: Db, organization_id: UUID, order_ids: list[UUID]
+) -> dict[UUID, list[PurchaseOrderItem]]:
+    grouped: dict[UUID, list[PurchaseOrderItem]] = {identity: [] for identity in order_ids}
+    if grouped:
+        items = db.scalars(
+            select(PurchaseOrderItem)
+            .where(
+                PurchaseOrderItem.organization_id == organization_id,
+                PurchaseOrderItem.purchase_order_id.in_(order_ids),
+            )
+            .order_by(PurchaseOrderItem.line_number)
         )
-        .order_by(PurchaseOrderItem.line_number)
-    )
+        for item in items:
+            grouped[item.purchase_order_id].append(item)
+    return grouped
+
+
+def order_view(order: PurchaseOrder, items: list[PurchaseOrderItem]) -> OrderView:
     return OrderView(
         id=order.id,
         number=order.number,
@@ -113,14 +123,17 @@ def orders(
     reader: Reader,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[OrderView]:
-    rows = db.scalars(
-        select(PurchaseOrder)
-        .where(PurchaseOrder.organization_id == organization_id)
-        .order_by(PurchaseOrder.order_date.desc(), PurchaseOrder.id)
-        .limit(50)
-        .offset(offset)
+    rows = list(
+        db.scalars(
+            select(PurchaseOrder)
+            .where(PurchaseOrder.organization_id == organization_id)
+            .order_by(PurchaseOrder.order_date.desc(), PurchaseOrder.id)
+            .limit(50)
+            .offset(offset)
+        )
     )
-    return [order_view(db, row) for row in rows]
+    grouped = order_items(db, organization_id, [row.id for row in rows])
+    return [order_view(row, grouped[row.id]) for row in rows]
 
 
 @router.post("/orders", status_code=201)
@@ -157,7 +170,8 @@ def create_order(organization_id: UUID, body: OrderInput, db: Db, actor: Manager
         )
     audit(db, actor.id, "purchase_order.created", organization_id, order.id)
     commit(db)
-    return order_view(db, order)
+    items = order_items(db, organization_id, [order.id])
+    return order_view(order, items[order.id])
 
 
 @router.post("/receipts", status_code=201)

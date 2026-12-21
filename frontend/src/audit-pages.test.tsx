@@ -134,7 +134,7 @@ it("Dashboard workspace opens Analytics and renders data from the response", asy
 it("Documents accepts the configured upload types and opens document details", async () => {
   fixtureFetch();
   render(<Documents organizations={[org]} token="fixture" />);
-  expect((screen.getByLabelText(/drop a pdf/i) as HTMLInputElement).accept).toBe(
+  expect((screen.getByLabelText("Choose document file") as HTMLInputElement).accept).toBe(
     ".pdf,.png,.jpg,.jpeg",
   );
   fireEvent.click(await screen.findByRole("button", { name: doc.title }));
@@ -161,24 +161,28 @@ it("Audit Logs render an action from the server response", async () => {
 it("Vendors and Purchase Orders show records and required editor fields", async () => {
   fixtureFetch();
   render(<Purchasing organization={org.id} token="fixture" canManage />);
-  expect(await screen.findByText(/PO-540/)).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Vendors" })).toBeTruthy();
   expect((screen.getByLabelText("Vendor name") as HTMLInputElement).required).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Purchase Orders" }));
+  expect(await screen.findByText(/PO-540/)).toBeTruthy();
   expect((screen.getByLabelText("Order date") as HTMLInputElement).required).toBe(true);
 });
 
 it("Organization Settings and User Management render policy and membership data", async () => {
   fixtureFetch();
   render(<Settings organization={org.id} token="fixture" canAdminister canReport />);
-  expect(await screen.findByText(/member@example.com/)).toBeTruthy();
-  expect(screen.getByDisplayValue("Audit organization")).toBeTruthy();
+  expect(await screen.findByDisplayValue("Audit organization")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Approvals" }));
   const threshold = screen.getByLabelText("Invoice approval threshold") as HTMLInputElement;
   fireEvent.change(threshold, { target: { value: "1.234" } });
   expect(threshold.validity.patternMismatch).toBe(true);
   fireEvent.change(threshold, { target: { value: "100.00" } });
   expect(threshold.validity.valid).toBe(true);
   expect(screen.getByLabelText("Threshold currency")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Members" }));
+  expect(await screen.findByText(/member@example.com/)).toBeTruthy();
   expect((screen.getByLabelText("Verified account email") as HTMLInputElement).type).toBe("email");
+  fireEvent.click(screen.getByRole("button", { name: "Reports" }));
   expect(screen.getByRole("button", { name: "Download CSV" })).toBeTruthy();
 });
 

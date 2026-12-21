@@ -1,5 +1,9 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
+import { z } from "zod";
+import { checked } from "./forms";
+import { Feedback, Loading } from "./ui";
+
 type Evidence = { page: number; snippet: string; confidence: number };
 type Field = { value?: string; evidence?: Evidence };
 type History = { actor_id: string; action: string; message: string | null; created_at: string };
@@ -37,6 +41,7 @@ export function Review({
   const [changes, setChanges] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
   const [working, setWorking] = useState(false);
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
   const api = useCallback(
@@ -88,6 +93,7 @@ export function Review({
 
   async function act(path: string, data?: object, method = "POST") {
     setWorking(true);
+    setNotice("");
     setError("");
     try {
       const response = await api<Result>(`/review${path}`, method, data);
@@ -96,6 +102,7 @@ export function Review({
       setMessage("");
       setFindings(await api<Findings>("/findings"));
       updated();
+      setNotice("Review updated.");
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Review request failed.");
     } finally {
@@ -108,7 +115,15 @@ export function Review({
     const fields = Object.fromEntries(
       Object.entries(changes).map(([name, value]) => [name, value.trim() || null]),
     );
-    void act("/fields", { fields }, "PUT");
+    try {
+      void act(
+        "/fields",
+        { fields: checked(z.record(z.string(), z.string().max(250).nullable()), fields) },
+        "PUT",
+      );
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Check the corrected fields.");
+    }
   }
 
   const editable = canEdit && (result?.status === "needs_review" || result?.status === "confirmed");
@@ -132,7 +147,8 @@ export function Review({
           )}
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      <Feedback message={notice} error={error} />
+      {!result && !error && <Loading label="Loading review…" />}
       {findings?.issues.length ? (
         <ul>
           {findings.issues.map((issue, index) => (
@@ -178,6 +194,9 @@ export function Review({
                   {value?.evidence && (
                     <small>
                       {value.evidence.snippet} · page {value.evidence.page}
+                      <span className="badge">
+                        Confidence {Math.round(value.evidence.confidence * 100)}%
+                      </span>
                     </small>
                   )}
                 </label>
@@ -199,6 +218,7 @@ export function Review({
               <nav aria-label="Review actions">
                 {canEdit && (
                   <button
+                    title={!message.trim() ? "Enter a comment or reason first." : undefined}
                     disabled={working || !message.trim()}
                     onClick={() => act("/comments", { message })}
                   >
@@ -208,6 +228,9 @@ export function Review({
                 {editable && canSubmit && result.status === "needs_review" && (
                   <button
                     key="confirm"
+                    title={
+                      Object.keys(changes).length ? "Save changes before confirming." : undefined
+                    }
                     disabled={working || !!Object.keys(changes).length}
                     onClick={() => act("/confirm")}
                   >
@@ -227,6 +250,7 @@ export function Review({
                 )}
                 {canApprove && ["needs_review", "confirmed", "failed"].includes(result.status) && (
                   <button
+                    title={!message.trim() ? "Enter a comment or reason first." : undefined}
                     disabled={working || !message.trim()}
                     onClick={() => act("/decision", { action: "reject", message })}
                   >

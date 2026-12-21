@@ -82,10 +82,11 @@ async function browserLogin(page: Page, actor: Account, org = actor.org) {
   await page.getByLabel("Email").fill(actor.email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Document workspace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   await page
     .getByRole("combobox", { name: "Organization", exact: true })
     .selectOption(org, { timeout: 10_000 });
+  await page.getByRole("button", { name: "Documents", exact: true }).click();
 }
 
 test("test_e2e_review_rejection_requires_reason_and_records_it", async ({ request, page }) => {

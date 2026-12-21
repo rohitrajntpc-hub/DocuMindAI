@@ -1,5 +1,11 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
+import { z } from "zod";
+import { amount, checked, currency, emailAddress, role } from "./forms";
+import { Empty, Feedback, Loading } from "./ui";
+
+const tabs = ["Organization", "Members", "Approvals", "Privacy", "Reports"] as const;
+
 type Policy = {
   name: string;
   external_ai_enabled: boolean;
@@ -21,6 +27,9 @@ export function Settings({
   canAdminister: boolean;
   canReport: boolean;
 }) {
+  const [tab, setTab] = useState<(typeof tabs)[number]>("Organization");
+  const [thresholdError, setThresholdError] = useState("");
+  const [loading, setLoading] = useState(true);
   const [policy, setPolicy] = useState<Policy>();
   const [members, setMembers] = useState<Member[]>([]);
   const [notifications, setNotifications] = useState<Notice[]>([]);
@@ -65,7 +74,9 @@ export function Settings({
   }, [canAdminister, org, send]);
 
   useEffect(() => {
-    refresh().catch((problem: Error) => setError(problem.message));
+    refresh()
+      .catch((problem: Error) => setError(problem.message))
+      .finally(() => setLoading(false));
   }, [refresh]);
 
   async function update(path: string, body: object, method?: string) {
@@ -83,7 +94,12 @@ export function Settings({
   function addMember(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    void update(`${org}/members`, { email: form.get("email"), role: form.get("role") });
+    try {
+      const member = checked(z.object({ email: emailAddress, role }), Object.fromEntries(form));
+      void update(org + "/members", member);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Check the membership details.");
+    }
   }
 
   async function download(format: "csv" | "pdf") {
@@ -100,133 +116,152 @@ export function Settings({
     }
   }
 
+  function savePolicy(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!policy) return;
+    const threshold = amount.nullish().safeParse(policy.approval_threshold);
+    setThresholdError(threshold.success ? "" : threshold.error.issues[0].message);
+    if (!threshold.success) return;
+    try {
+      const valid = checked(
+        z.object({
+          name: z.string().trim().min(1, "Enter an organization name.").max(120),
+          external_ai_enabled: z.boolean(),
+          validation_locale: z.enum(["IN", "US"]),
+          approval_threshold: amount.nullish(),
+          approval_currency: currency.optional(),
+        }),
+        policy,
+      );
+      void update(org + "/settings", valid);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Check the organization settings.");
+    }
+  }
+
   return (
     <section>
-      {message && <p role="status">{message}</p>}
-      {error && <p role="alert">{error}</p>}
-      <h2>Notifications</h2>
-      <label>
-        <span>
-          <input
-            type="checkbox"
-            checked={emailAlerts}
-            onChange={(event) =>
-              update("/auth/preferences", { email_notifications: event.currentTarget.checked })
-            }
-          />
-          Email me when a document I uploaded is approved or rejected.
-        </span>
-      </label>
-      {notifications.length > 0 && (
-        <ul>
-          {notifications.map((notice) => (
-            <li key={notice.id}>
-              Document {notice.action} · {new Date(notice.created_at).toLocaleString()}
-              {!notice.read_at && (
-                <button onClick={() => update(`/notifications/${notice.id}/read`, {}, "POST")}>
-                  Mark read
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {canReport && (
-        <>
-          <h2>Invoice reports</h2>
-          <nav aria-label="Report downloads">
-            <button onClick={() => download("csv")}>Download CSV</button>
-            <button onClick={() => download("pdf")}>Download PDF</button>
-          </nav>
-        </>
-      )}
-      {canAdminister && policy && (
-        <div className="document-layout">
-          <section>
-            <h2>Organization settings</h2>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void update(`${org}/settings`, policy);
-              }}
-            >
-              <label>
-                Name
+      <Feedback message={message} error={error} />
+      <nav className="tab-strip" aria-label="Settings sections">
+        {tabs.map((item) => {
+          const blocked =
+            item === "Reports" ? !canReport : item !== "Organization" && !canAdminister;
+          return (
+            <span key={item} title={blocked ? "Your role cannot access this section." : undefined}>
+              <button
+                disabled={blocked}
+                aria-current={tab === item}
+                onClick={() => {
+                  setTab(item);
+                  setError("");
+                }}
+              >
+                {item}
+              </button>
+            </span>
+          );
+        })}
+      </nav>
+      {loading && <Loading label="Loading settings…" />}
+      {tab === "Organization" && (
+        <div className="split-panels">
+          <section className="panel stack">
+            <h2>Notifications</h2>
+            <label>
+              <span>
                 <input
-                  value={policy.name}
-                  maxLength={120}
-                  required
-                  onChange={(event) => setPolicy({ ...policy, name: event.currentTarget.value })}
-                />
-              </label>
-              <label>
-                Invoice date locale
-                <select
-                  value={policy.validation_locale}
+                  type="checkbox"
+                  checked={emailAlerts}
                   onChange={(event) =>
-                    setPolicy({
-                      ...policy,
-                      validation_locale: event.currentTarget.value as Policy["validation_locale"],
+                    update("/auth/preferences", {
+                      email_notifications: event.currentTarget.checked,
                     })
                   }
-                >
-                  <option value="IN">India</option>
-                  <option value="US">United States</option>
-                </select>
-              </label>
-              <label>
-                <span>
-                  <input
-                    type="checkbox"
-                    checked={policy.external_ai_enabled}
-                    onChange={(event) =>
-                      setPolicy({ ...policy, external_ai_enabled: event.currentTarget.checked })
-                    }
-                  />
-                  Allow extracted page text to be sent to the configured Gemini provider.
-                </span>
-              </label>
-              <label>
-                Invoice approval threshold
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  pattern="[0-9]{1,16}([.][0-9]{1,2})?"
-                  value={policy.approval_threshold ?? ""}
-                  onChange={(event) =>
-                    setPolicy({ ...policy, approval_threshold: event.currentTarget.value || null })
-                  }
-                />
-              </label>
-              {policy.approval_threshold != null && (
+                />{" "}
+                Email me when a document I uploaded is approved or rejected.
+              </span>
+            </label>
+            {notifications.length > 0 && (
+              <ul className="document-list">
+                {notifications.map((item) => (
+                  <li key={item.id}>
+                    Document {item.action} · {new Date(item.created_at).toLocaleString()}
+                    {!item.read_at && (
+                      <button
+                        className="secondary"
+                        onClick={() => update("/notifications/" + item.id + "/read", {}, "POST")}
+                      >
+                        Mark read
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          {canAdminister && policy && (
+            <section className="panel stack">
+              <h2>Organization settings</h2>
+              <form onSubmit={savePolicy}>
                 <label>
-                  Threshold currency
+                  Name
                   <input
-                    pattern="[A-Z]{3}"
-                    maxLength={3}
+                    value={policy.name}
+                    maxLength={120}
                     required
-                    value={policy.approval_currency ?? "INR"}
+                    onChange={(event) => setPolicy({ ...policy, name: event.currentTarget.value })}
+                  />
+                </label>
+                <label>
+                  Invoice date locale
+                  <select
+                    value={policy.validation_locale}
                     onChange={(event) =>
                       setPolicy({
                         ...policy,
-                        approval_currency: event.currentTarget.value.toUpperCase(),
+                        validation_locale: event.currentTarget.value as Policy["validation_locale"],
                       })
                     }
-                  />
+                  >
+                    <option value="IN">India</option>
+                    <option value="US">United States</option>
+                  </select>
                 </label>
-              )}
-              <button>Save settings</button>
-            </form>
-          </section>
-          <section>
+                <button>Save settings</button>
+              </form>
+            </section>
+          )}
+        </div>
+      )}
+      {tab === "Members" && canAdminister && (
+        <div className="split-panels">
+          <section className="panel stack">
             <h2>Organization members</h2>
-            <ul>
-              {members.map((member) => (
-                <li key={member.email}>
-                  {member.email} · {member.role.replaceAll("_", " ")}
-                </li>
-              ))}
-            </ul>
+            {members.length ? (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Email</th>
+                      <th>Role</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {members.map((member) => (
+                      <tr key={member.email}>
+                        <td>{member.email}</td>
+                        <td>{member.role.replaceAll("_", " ")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <Empty title="No members found" />
+            )}
+          </section>
+          <section className="panel stack">
+            <h2>Assign a role</h2>
             <form onSubmit={addMember}>
               <label>
                 Verified account email
@@ -245,6 +280,98 @@ export function Settings({
             </form>
           </section>
         </div>
+      )}
+      {tab === "Approvals" && policy && (
+        <section className="panel stack">
+          <h2>Approval policy</h2>
+          <form onSubmit={savePolicy}>
+            <div className="threshold-field">
+              <label htmlFor="approval-threshold">Invoice approval threshold</label>
+              <span className="currency-input">
+                <span aria-hidden="true">{policy.approval_currency || "INR"}</span>
+                <input
+                  id="approval-threshold"
+                  type="text"
+                  inputMode="decimal"
+                  pattern="[0-9]{1,16}([.][0-9]{1,2})?"
+                  value={policy.approval_threshold ?? ""}
+                  aria-invalid={Boolean(thresholdError)}
+                  aria-describedby={
+                    thresholdError ? "threshold-help threshold-error" : "threshold-help"
+                  }
+                  onChange={(event) => {
+                    setThresholdError("");
+                    setPolicy({ ...policy, approval_threshold: event.currentTarget.value || null });
+                  }}
+                  onBlur={(event) => {
+                    const result = amount.nullish().safeParse(event.currentTarget.value || null);
+                    setThresholdError(result.success ? "" : result.error.issues[0].message);
+                  }}
+                />
+              </span>
+              <small id="threshold-help">
+                Invoices above this amount require Finance Manager approval. Leave blank to disable
+                the threshold.
+              </small>
+              {thresholdError && (
+                <small id="threshold-error" role="alert">
+                  {thresholdError}
+                </small>
+              )}
+            </div>
+            {policy.approval_threshold != null && (
+              <label>
+                Threshold currency
+                <input
+                  pattern="[A-Z]{3}"
+                  maxLength={3}
+                  required
+                  value={policy.approval_currency ?? "INR"}
+                  onChange={(event) =>
+                    setPolicy({
+                      ...policy,
+                      approval_currency: event.currentTarget.value.toUpperCase(),
+                    })
+                  }
+                />
+              </label>
+            )}
+            <button>Save approval policy</button>
+          </form>
+        </section>
+      )}
+      {tab === "Privacy" && policy && (
+        <section className="panel stack">
+          <h2>External AI processing</h2>
+          <form onSubmit={savePolicy}>
+            <label>
+              <span>
+                <input
+                  type="checkbox"
+                  checked={policy.external_ai_enabled}
+                  onChange={(event) =>
+                    setPolicy({ ...policy, external_ai_enabled: event.currentTarget.checked })
+                  }
+                />{" "}
+                Allow extracted page text to be sent to the configured Gemini provider.
+              </span>
+            </label>
+            <button>Save privacy settings</button>
+          </form>
+        </section>
+      )}
+      {tab === "Reports" && canReport && (
+        <section className="panel stack">
+          <h2>Invoice reports</h2>
+          <nav aria-label="Report downloads">
+            <button className="secondary" onClick={() => download("csv")}>
+              Download CSV
+            </button>
+            <button className="secondary" onClick={() => download("pdf")}>
+              Download PDF
+            </button>
+          </nav>
+        </section>
       )}
     </section>
   );

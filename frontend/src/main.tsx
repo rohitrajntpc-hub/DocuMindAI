@@ -1,9 +1,11 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Documents, type Organization } from "./Documents";
+import { Brand, Feedback } from "./ui";
+import { checked, emailAddress, loginPassword, newPassword } from "./forms";
 import "./style.css";
 
-type User = { email: string; organizations: Organization[] };
+type User = { id?: string; email: string; organizations: Organization[] };
 
 async function request<T>(path: string, body?: object, token?: string): Promise<T> {
   const headers = new Headers();
@@ -96,6 +98,8 @@ export function App() {
     email: FormDataEntryValue | null;
     password: FormDataEntryValue | null;
   }) {
+    checked(emailAddress, credentials.email);
+    checked(loginPassword, credentials.password);
     const { access_token } = await request<{ access_token: string }>("/auth/login", credentials);
     const profile = await request<User>("/auth/me", undefined, access_token);
     if (path === "/register") history.replaceState(null, "", "/");
@@ -114,6 +118,8 @@ export function App() {
 
     try {
       if (path === "/register") {
+        checked(emailAddress, email);
+        checked(newPassword, password);
         const registration = await request<{ status: string }>("/auth/register", {
           email,
           password,
@@ -124,13 +130,16 @@ export function App() {
           setMessage("Check your inbox for a verification link.");
         }
       } else if (path === "/forgot-password") {
-        await request("/auth/forgot-password", { email });
+        await request("/auth/forgot-password", { email: checked(emailAddress, email) });
         setMessage("If the account exists, a reset link is on its way.");
       } else if (path === "/verify-email") {
         await request("/auth/verify-email", { token: emailToken });
         setMessage("Email verified. You can sign in.");
       } else if (path === "/reset-password") {
-        await request("/auth/reset-password", { token: emailToken, password });
+        await request("/auth/reset-password", {
+          token: emailToken,
+          password: checked(newPassword, password),
+        });
         setMessage("Password updated. Sign in with your new password.");
       } else {
         await signIn({ email, password });
@@ -155,16 +164,14 @@ export function App() {
   if (user) {
     return (
       <>
-        <header>
-          <a href="/">DocuMind AI</a>
-          <button onClick={signOut}>Sign out</button>
-        </header>
-        <main>
-          <h1>Document workspace</h1>
-          <p>{user.email}</p>
-          <Documents organizations={user.organizations} token={accessToken} />
-          {error && <p role="alert">{error}</p>}
-        </main>
+        <Documents
+          organizations={user.organizations}
+          token={accessToken}
+          email={user.email}
+          userId={user.id}
+          onSignOut={signOut}
+        />
+        <Feedback error={error} />
       </>
     );
   }
@@ -173,8 +180,8 @@ export function App() {
   const showPassword = path !== "/forgot-password" && path !== "/verify-email";
   return (
     <>
-      <header>
-        <a href="/">DocuMind AI</a>
+      <header className="auth-header">
+        <Brand />
       </header>
       <main className="auth-page">
         <h1>{title}</h1>

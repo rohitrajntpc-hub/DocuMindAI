@@ -103,7 +103,7 @@ describe("frontend auth", () => {
     enterCredentials();
     fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
 
-    await screen.findByRole("heading", { name: "Document workspace" });
+    await screen.findByRole("heading", { name: "Dashboard" });
     expect(location.pathname).toBe("/");
     expect(screen.queryByText(/verification link/)).toBeNull();
     expect(mock.mock.calls.map(([url]) => url)).toEqual([
@@ -222,7 +222,7 @@ describe("frontend documents", () => {
     mockFetch(() => Response.json({ items: [], total: 0 }));
     render(<Documents organizations={[{ ...org, role }]} token="fixture" />);
     await screen.findByText("No documents found.");
-    expect(Boolean(screen.queryByLabelText(/drop a pdf/i))).toBe(expected);
+    expect(Boolean(screen.queryByLabelText("Choose document file"))).toBe(expected);
   });
 });
 
@@ -368,6 +368,7 @@ describe("frontend purchasing and settings", () => {
   it("test_frontend_purchasing_readonly_role_hides_all_writers", async () => {
     mockFetch(() => Response.json([]));
     render(<Purchasing organization={org.id} token="fixture" canManage={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Goods Receipts" }));
     expect(await screen.findByRole("heading", { name: "Goods receipts" })).toBeTruthy();
     for (const name of [
       "Add vendor",
@@ -409,6 +410,7 @@ describe("frontend purchasing and settings", () => {
     render(
       <Settings organization={org.id} token="fixture" canAdminister={false} canReport={false} />,
     );
+    await waitFor(() => expect(screen.queryByText("Loading settings…")).toBeNull());
     const option = screen.getByRole("checkbox") as HTMLInputElement;
     fireEvent.click(option);
     expect((await screen.findByRole("status")).textContent).toContain("Saved.");

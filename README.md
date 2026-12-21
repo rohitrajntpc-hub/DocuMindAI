@@ -44,6 +44,8 @@ Add a new `BACKEND_POSTGRES_PASSWORD` to the existing `.env` using the same rand
 
 For a host-run API, run migrations with the owner first. Set the API process's POSTGRES_USER and POSTGRES_PASSWORD to the restricted login in its own PowerShell session.
 
+The workspace opens to an API-backed dashboard with recent documents, approvals, and risk. Use the top bar to switch organizations or select light, dark, or system appearance. Responsive dashboard previews are in [docs/screenshots](docs/screenshots/).
+
 ## Foundation verification
 
 The Python 3.12 and Node 20 images built successfully. Standard Compose startup returned HTTP 200 from the API, the frontend health proxy, and MailHog. Ruff and mypy passed in the backend container, and the foundation test suite passed (1 test).

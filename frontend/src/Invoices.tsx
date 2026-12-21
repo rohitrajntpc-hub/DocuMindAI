@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Badge, Empty, Loading } from "./ui";
 
 type Invoice = {
   document_id: string;
@@ -18,11 +19,14 @@ export function Invoices({
   organization,
   token,
   onOpen,
+  onEmpty,
 }: {
   organization: string;
   token: string;
   onOpen: (invoice: Invoice) => void;
+  onEmpty?: () => void;
 }) {
+  const [sort, setSort] = useState<"server" | "number" | "vendor">("server");
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<InvoicePage>();
   const [failed, setFailed] = useState(false);
@@ -45,46 +49,74 @@ export function Invoices({
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
       });
+    const rows = [...(page?.items ?? [])];
+    if (sort !== "server") rows.sort((a, b) => (a[sort] ?? "").localeCompare(b[sort] ?? ""));
     return () => controller.abort();
   }, [organization, token, offset]);
 
+  const rows = [...(page?.items ?? [])];
+  if (sort !== "server") rows.sort((a, b) => (a[sort] ?? "").localeCompare(b[sort] ?? ""));
   return (
-    <section>
-      <h2>Invoices</h2>
+    <section className="panel">
+      <div className="filters">
+        <label>
+          Sort this page
+          <select
+            value={sort}
+            onChange={(event) => setSort(event.currentTarget.value as typeof sort)}
+          >
+            <option value="server">Newest first</option>
+            <option value="number">Invoice number</option>
+            <option value="vendor">Vendor</option>
+          </select>
+        </label>
+      </div>
       {failed && <p role="alert">Could not load invoices.</p>}
-      {!page && !failed && <p role="status">Loading invoices…</p>}
-      {page?.items.length === 0 && <p>No invoices found.</p>}
+      {!page && !failed && <Loading label="Loading invoices…" />}
+      {page?.items.length === 0 && (
+        <Empty icon="invoices" title="No invoices found.">
+          {onEmpty && (
+            <button className="secondary" onClick={onEmpty}>
+              Go to Documents
+            </button>
+          )}
+        </Empty>
+      )}
       {page && page.items.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Document</th>
-              <th scope="col">Invoice number</th>
-              <th scope="col">Vendor</th>
-              <th scope="col">Invoice date</th>
-              <th scope="col">Total</th>
-              <th scope="col">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {page.items.map((invoice) => (
-              <tr key={invoice.document_id}>
-                <td>
-                  <button className="document-link" onClick={() => onOpen(invoice)}>
-                    {invoice.title}
-                  </button>
-                </td>
-                <td>{invoice.number ?? "—"}</td>
-                <td>{invoice.vendor ?? "—"}</td>
-                <td>{invoice.invoice_date ?? "—"}</td>
-                <td>
-                  {invoice.total === null ? "—" : `${invoice.currency} ${invoice.total}`.trim()}
-                </td>
-                <td>{invoice.status.replaceAll("_", " ")}</td>
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Document</th>
+                <th scope="col">Invoice number</th>
+                <th scope="col">Vendor</th>
+                <th scope="col">Invoice date</th>
+                <th scope="col">Total</th>
+                <th scope="col">Status</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((invoice) => (
+                <tr key={invoice.document_id}>
+                  <td>
+                    <button className="document-link" onClick={() => onOpen(invoice)}>
+                      {invoice.title}
+                    </button>
+                  </td>
+                  <td>{invoice.number ?? "—"}</td>
+                  <td>{invoice.vendor ?? "—"}</td>
+                  <td>{invoice.invoice_date ?? "—"}</td>
+                  <td>
+                    {invoice.total === null ? "—" : `${invoice.currency} ${invoice.total}`.trim()}
+                  </td>
+                  <td>
+                    <Badge value={invoice.status} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {(offset > 0 || page?.has_more) && (
         <nav aria-label="Invoice pages">

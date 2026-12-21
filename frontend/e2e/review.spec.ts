@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { join } from "node:path";
 
 function invoicePdf(): Buffer {
   const text = [
@@ -45,15 +46,18 @@ async function signUpAndSignBackIn(page: Page): Promise<string> {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Create an account" }).click();
-  const workspace = page.getByRole("heading", { name: "Document workspace" });
+  const workspace = page.getByRole("heading", { name: "Dashboard" });
   await expect(workspace).toBeVisible();
 
+  await page.getByLabel("Account menu").click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(workspace).toBeVisible();
+  await page.getByLabel("Account menu").click();
   await expect(page.getByText(email, { exact: true })).toBeVisible();
+  await page.getByLabel("Account menu").click();
   return email;
 }
 
@@ -127,4 +131,35 @@ test("sign up, sign in, upload, review and approve an invoice", async ({ page, r
       { timeout: 50_000 },
     )
     .toBe(true);
+  const screenshotDir = process.env.DOCUMIND_SCREENSHOTS;
+  if (screenshotDir) {
+    await page.getByRole("button", { name: "Dashboard", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Recent documents" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "browser-test-invoice.pdf" })).toBeVisible();
+    await page.getByRole("combobox", { name: "Color theme" }).selectOption("light");
+    for (const [width, height] of [
+      [360, 900],
+      [768, 1000],
+      [1280, 900],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+      if (width === 360) {
+        const menu = page.getByRole("button", { name: "Toggle navigation" });
+        await expect(menu).toHaveAttribute("aria-expanded", "false");
+        await menu.click();
+        await expect(page.getByRole("navigation", { name: "Workspace views" })).toBeVisible();
+        await menu.click();
+      }
+      const fits = await page.evaluate(
+        () => document.documentElement.scrollWidth === window.innerWidth,
+      );
+      expect(fits).toBe(true);
+      await page.screenshot({
+        path: join(screenshotDir, "dashboard-" + width + ".png"),
+        fullPage: true,
+        animations: "disabled",
+      });
+    }
+  }
 });

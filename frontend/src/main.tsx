@@ -38,6 +38,7 @@ function initialEmailToken() {
 
 export function App() {
   const [emailToken] = useState(initialEmailToken);
+  const [restoreSession] = useState(() => location.pathname === "/");
   const [user, setUser] = useState<User>();
   const [accessToken, setAccessToken] = useState("");
   const [message, setMessage] = useState("");
@@ -48,7 +49,7 @@ export function App() {
   const title = pages[path as keyof typeof pages] ?? "Sign in";
 
   useEffect(() => {
-    if (!onHome) return;
+    if (!restoreSession) return;
     let current = true;
     request<{ access_token: string }>("/auth/refresh", {})
       .then(async (session) => ({
@@ -65,7 +66,7 @@ export function App() {
     return () => {
       current = false;
     };
-  }, [onHome]);
+  }, [restoreSession]);
 
   useEffect(() => {
     if (!user) return;
@@ -91,6 +92,17 @@ export function App() {
     };
   }, [user]);
 
+  async function signIn(credentials: {
+    email: FormDataEntryValue | null;
+    password: FormDataEntryValue | null;
+  }) {
+    const { access_token } = await request<{ access_token: string }>("/auth/login", credentials);
+    const profile = await request<User>("/auth/me", undefined, access_token);
+    if (path === "/register") history.replaceState(null, "", "/");
+    setUser(profile);
+    setAccessToken(access_token);
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -102,12 +114,15 @@ export function App() {
 
     try {
       if (path === "/register") {
-        await request("/auth/register", {
+        const registration = await request<{ status: string }>("/auth/register", {
           email,
           password,
-          organization: form.get("organization"),
         });
-        setMessage("Check your inbox for a verification link.");
+        if (registration.status === "ready") {
+          await signIn({ email, password });
+        } else {
+          setMessage("Check your inbox for a verification link.");
+        }
       } else if (path === "/forgot-password") {
         await request("/auth/forgot-password", { email });
         setMessage("If the account exists, a reset link is on its way.");
@@ -118,9 +133,7 @@ export function App() {
         await request("/auth/reset-password", { token: emailToken, password });
         setMessage("Password updated. Sign in with your new password.");
       } else {
-        const session = await request<{ access_token: string }>("/auth/login", { email, password });
-        setUser(await request<User>("/auth/me", undefined, session.access_token));
-        setAccessToken(session.access_token);
+        await signIn({ email, password });
       }
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Please try again.");
@@ -173,12 +186,6 @@ export function App() {
               <label>
                 Email
                 <input name="email" type="email" autoComplete="email" required />
-              </label>
-            )}
-            {path === "/register" && (
-              <label>
-                Organization
-                <input name="organization" maxLength={120} required />
               </label>
             )}
             {showPassword && (

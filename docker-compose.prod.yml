@@ -17,6 +17,7 @@ services:
     ports: !reset []
     environment:
       COOKIE_SECURE: "true"
+      AUTH_REQUIRE_EMAIL_VERIFICATION: "true"
       POSTGRES_USER: ${BACKEND_POSTGRES_USER:?Set the non-owner backend database role}
       POSTGRES_PASSWORD: ${BACKEND_POSTGRES_PASSWORD:?Set the backend database password}
       SMTP_HOST: ${SMTP_HOST:?Set a production SMTP relay}

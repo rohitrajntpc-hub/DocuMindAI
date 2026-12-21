@@ -86,13 +86,32 @@ describe("frontend auth", () => {
     const mock = mockFetch(() => Response.json({ status: "accepted" }));
     render(<App />);
     enterCredentials();
-    fireEvent.change(screen.getByLabelText("Organization"), { target: { value: org.name } });
+    expect(screen.queryByLabelText("Organization")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
     expect((await screen.findByRole("status")).textContent).toContain("Check your inbox");
-    expect(JSON.parse(mock.mock.calls[0][1]?.body as string)).toEqual({
-      ...credential,
-      organization: org.name,
+    expect(JSON.parse(mock.mock.calls[0][1]?.body as string)).toEqual(credential);
+  });
+
+  it("test_frontend_simple_signup_opens_workspace_without_verification", async () => {
+    history.replaceState(null, "", "/register");
+    const mock = mockFetch((url) => {
+      if (url.endsWith("/register")) return Response.json({ status: "ready" });
+      if (url.endsWith("/login")) return Response.json({ access_token: "signup-session" });
+      return Response.json({ email: credential.email, organizations: [] });
     });
+    render(<App />);
+    enterCredentials();
+    fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
+
+    await screen.findByRole("heading", { name: "Document workspace" });
+    expect(location.pathname).toBe("/");
+    expect(screen.queryByText(/verification link/)).toBeNull();
+    expect(mock.mock.calls.map(([url]) => url)).toEqual([
+      "/api/auth/register",
+      "/api/auth/login",
+      "/api/auth/me",
+    ]);
+    expect(JSON.parse(mock.mock.calls[0][1]?.body as string)).toEqual(credential);
   });
 
   it("test_frontend_forgot_password_sends_only_email_and_generic_notice", async () => {

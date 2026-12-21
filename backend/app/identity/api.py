@@ -121,7 +121,10 @@ auth = APIRouter(
 
 @auth.post("/register", status_code=202)
 def register(body: Registration, db: Db, settings: Config) -> dict[str, str]:
-    return accepted(lambda: service.register(db, body, settings))
+    if settings.auth_require_email_verification or "organization" in body.model_fields_set:
+        return accepted(lambda: service.register(db, body, settings, send_verification=True))
+    service.register(db, body, settings, send_verification=False)
+    return {"status": "ready"}
 
 
 @auth.post("/resend-verification", status_code=202)
@@ -148,7 +151,7 @@ def reset(body: PasswordReset, db: Db) -> dict[str, str]:
 
 @auth.post("/login")
 def login(body: Credentials, response: Response, db: Db, settings: Config) -> AccessToken:
-    session, raw = service.login(db, body)
+    session, raw = service.login(db, body, settings)
     return access(response, session, raw, settings)
 
 
@@ -190,7 +193,7 @@ def require_user(
     ):
         raise invalid
     user = db.get(User, user_id)
-    if user is None or not user.verified:
+    if user is None or not service.may_sign_in(user, settings):
         raise invalid
     return user
 

@@ -59,7 +59,9 @@ def issue_email_token(db: Session, user: User, purpose: str) -> str:
     return token
 
 
-def register(db: Session, request: Registration, settings: Settings) -> None:
+def register(
+    db: Session, request: Registration, settings: Settings, *, send_verification: bool
+) -> None:
     address = request.email.casefold()
     user = User(email=address, password_hash=security.hash_password(request.password))
     db.add(user)
@@ -73,9 +75,10 @@ def register(db: Session, request: Registration, settings: Settings) -> None:
     db.flush()
     db.add(Membership(organization_id=organization.id, user_id=user.id, role_name="org_admin"))
     audit(db, user.id, "organization.created", organization.id)
-    token = issue_email_token(db, user, "verify")
+    token = issue_email_token(db, user, "verify") if send_verification else None
     db.commit()
-    email.deliver(settings, address, "verify", token)
+    if token is not None:
+        email.deliver(settings, address, "verify", token)
 
 
 def request_email(db: Session, address: str, purpose: str, settings: Settings) -> None:
@@ -132,11 +135,15 @@ def issue_refresh(db: Session, login_session: LoginSession) -> str:
     return raw
 
 
-def login(db: Session, request: Credentials) -> tuple[LoginSession, str]:
+def may_sign_in(user: User, settings: Settings) -> bool:
+    return user.verified or (not settings.auth_require_email_verification and not user.super_admin)
+
+
+def login(db: Session, request: Credentials, settings: Settings) -> tuple[LoginSession, str]:
     user = repository.user_for_email(db, request.email.casefold(), lock=True)
     if not security.verify_password(request.password, user.password_hash if user else None):
         raise AuthError("Invalid credentials")
-    if user is None or not user.verified:
+    if user is None or not may_sign_in(user, settings):
         raise AuthError("Invalid credentials or email not verified")
     login_session = LoginSession(
         user_id=user.id,

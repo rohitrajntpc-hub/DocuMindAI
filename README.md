@@ -50,7 +50,7 @@ The Python 3.12 and Node 20 images built successfully. Standard Compose startup 
 
 ## Authentication and organizations
 
-Register in the web app, open the verification email in MailHog, then sign in. Password reset is available from the sign-in page. Registering creates an organization with an initial organization administrator. Administrators can add verified accounts and assign roles through the organization membership API. Access tokens expire after 10 minutes and refresh cookies rotate on use. Keep COOKIE_SECURE enabled with HTTPS outside local development.
+Register with an email and a password of at least 12 characters. Local Docker Compose signs you in immediately and creates a My workspace organization. Set AUTH_REQUIRE_EMAIL_VERIFICATION=true for local email verification through MailHog. Production Compose requires email verification. Password reset is available from the sign-in page. Registering creates an organization with an initial organization administrator. Administrators can add verified accounts and assign roles through the organization membership API. Access tokens expire after 10 minutes and refresh cookies rotate on use. Keep COOKIE_SECURE enabled with HTTPS outside local development.
 
 The four organization roles are organization administrator, finance manager, accountant, and viewer. Global Super Admin is provisioned through trusted database administration after verifying the account. It is unavailable in the public registration and membership forms.
 

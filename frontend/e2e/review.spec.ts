@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 function invoicePdf(): Buffer {
   const text = [
@@ -36,44 +36,34 @@ function invoicePdf(): Buffer {
   return Buffer.from(pdf);
 }
 
-test("register, verify, upload, review and approve an invoice", async ({ page, request }) => {
+async function signUpAndSignBackIn(page: Page): Promise<string> {
   const email = `browser-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`;
   const password = "Browser workflow integration password";
-  const mailUrl = process.env.DOCUMIND_MAIL_URL ?? "http://127.0.0.1:8025";
   await page.goto("/");
   await page.getByRole("link", { name: "Create an account" }).click();
+  await expect(page.getByLabel("Organization")).toHaveCount(0);
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Organization").fill("Browser test organization");
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Create an account" }).click();
-  await expect(page.getByText("Check your inbox for a verification link.")).toBeVisible();
+  const workspace = page.getByRole("heading", { name: "Document workspace" });
+  await expect(workspace).toBeVisible();
 
-  let token = "";
-  await expect
-    .poll(
-      async () => {
-        const response = await request.get(
-          `${mailUrl}/api/v2/search?kind=to&query=${encodeURIComponent(email)}`,
-        );
-        if (!response.ok()) return "";
-        const data = await response.json();
-        const body = String(data.items?.[0]?.Content?.Body ?? data.items?.[0]?.Raw?.Data ?? "")
-          .replace(/=\r?\n/g, "")
-          .replaceAll("=3D", "=");
-        token = body.match(/#token=([\w-]+)/)?.[1] ?? "";
-        return token;
-      },
-      { timeout: 15_000 },
-    )
-    .not.toBe("");
-  await page.goto(`/verify-email#token=${token}`);
-  await page.getByRole("button", { name: "Verify your email" }).click();
-  await expect(page.getByText("Email verified. You can sign in.")).toBeVisible();
-
-  await page.getByRole("link", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(workspace).toBeVisible();
+  await expect(page.getByText(email, { exact: true })).toBeVisible();
+  return email;
+}
+
+test("sign up and sign back in using email and password", async ({ page }) => {
+  await signUpAndSignBackIn(page);
+});
+
+test("sign up, sign in, upload, review and approve an invoice", async ({ page, request }) => {
+  const email = await signUpAndSignBackIn(page);
+  const mailUrl = process.env.DOCUMIND_MAIL_URL ?? "http://127.0.0.1:8025";
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const emailAlerts = page.getByRole("checkbox", { name: /Email me when a document/ });
   await emailAlerts.click();

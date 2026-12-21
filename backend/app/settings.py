@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     public_web_url: str = "http://127.0.0.1:5173"
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     auth_rate_limit: int = 20
+    auth_require_email_verification: bool = True
     redis_url: str = "redis://127.0.0.1:6379/0"
     smtp_host: str = "127.0.0.1"
     smtp_port: int = 1025

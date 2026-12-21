@@ -139,3 +139,27 @@ def test_pipeline_classifies_supported_document_headings(
     else:
         assert result["notes"] == "manual_review"
         assert result["fields"].vendor_name is None
+
+
+def test_local_invoice_table_preserves_values_and_source_evidence(tmp_path: Path) -> None:
+    path = tmp_path / "table.pdf"
+    with pymupdf.open() as document:
+        page = document.new_page()
+        page.insert_text(
+            (45, 45),
+            "INVOICE\nVendor: Example Supplies\n"
+            "Description | Qty | Unit Price | Amount\n"
+            "A4 paper | 2 | 12.50 | 25.00\n"
+            "Ink | 1 | 17.25 | 17.25\n"
+            "Subtotal: 42.25",
+        )
+        document.save(path)
+    result = run(path, "application/pdf", LocalProvider())
+    lines = result["fields"].line_items
+    assert lines is not None
+    assert [item.description.value for item in lines if item.description] == ["A4 paper", "Ink"]
+    assert lines[0].quantity is not None and lines[0].quantity.value == "2"
+    assert lines[0].unit_price is not None and lines[0].unit_price.value == "12.50"
+    assert lines[0].total is not None and lines[0].total.value == "25.00"
+    assert lines[0].total.evidence.page == 1
+    assert "A4 paper | 2 | 12.50 | 25.00" in lines[0].total.evidence.snippet

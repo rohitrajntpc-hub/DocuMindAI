@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+MAX_LINE_ITEMS = 200
+
 DocumentType = Literal["invoice", "purchase_order", "receipt", "contract", "other"]
 
 
@@ -47,4 +49,4 @@ class InvoiceFields(BaseModel):
     total: ExtractedValue | None = None
     currency: ExtractedValue | None = None
     payment_terms: ExtractedValue | None = None
-    line_items: list[LineItem] | None = Field(default=None, max_length=200)
+    line_items: list[LineItem] | None = Field(default=None, max_length=MAX_LINE_ITEMS)

@@ -3,16 +3,13 @@ from uuid import uuid4
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import select, text
+from sqlalchemy import MetaData, Table, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from app.documents.models import Document, DocumentVersion
-from app.extraction.models import ExtractedField, ExtractionResult
+from app.extraction.models import ExtractedField
 from app.extraction.schema import Evidence, ExtractedValue, InvoiceFields, LineItem
-from app.identity.models import Organization, User
-from app.review.models import ApprovalWorkflow
-from app.validation.models import InvoiceLineItem, InvoiceRecord
+from app.validation.models import InvoiceLineItem
 
 
 def field(value: str) -> ExtractedValue:
@@ -29,27 +26,37 @@ def test_legacy_invoice_backfill_preserves_source_and_reviewed_decimal_lines(
             text("SELECT current_schema()")
         )
         command.downgrade(config, "0009_tenant_rls")
-    with Session(database) as db:
-        organization = Organization(name="Legacy migration test")
-        user = User(email="legacy@example.com", password_hash="fixture")
-        db.add_all([organization, user])
-        db.flush()
-        document = Document(organization_id=organization.id, title="Legacy", created_by=user.id)
-        db.add(document)
-        db.flush()
-        version = DocumentVersion(
-            organization_id=organization.id,
-            document_id=document.id,
+        metadata = MetaData()
+        schema = connection.scalar(text("SELECT current_schema()"))
+
+        def legacy_insert(name: str, /, **values: object) -> None:
+            table = Table(name, metadata, schema=schema, autoload_with=connection)
+            connection.execute(table.insert().values(**values))
+
+        organization_id, user_id, document_id, version_id = (uuid4() for _ in range(4))
+        legacy_insert("organizations", id=organization_id, name="Legacy migration test")
+        legacy_insert("users", id=user_id, email="legacy@example.com", password_hash="fixture")
+        legacy_insert(
+            "documents",
+            id=document_id,
+            organization_id=organization_id,
+            title="Legacy",
+            created_by=user_id,
+        )
+        digest = "7" * 64
+        legacy_insert(
+            "document_versions",
+            id=version_id,
+            organization_id=organization_id,
+            document_id=document_id,
             number=1,
             original_name="legacy.pdf",
             mime_type="application/pdf",
-            content_sha256="7" * 64,
+            content_sha256=digest,
             size=10,
             storage_key=uuid4().hex,
-            created_by=user.id,
+            created_by=user_id,
         )
-        db.add(version)
-        db.flush()
         fields = InvoiceFields(
             vendor_name=field("Original Vendor"),
             line_items=[LineItem(description=field("Original line"), total=field("10.00"))],
@@ -66,32 +73,33 @@ def test_legacy_invoice_backfill_preserves_source_and_reviewed_decimal_lines(
                 LineItem(description=field("Raw-only line"), quantity=field("unreadable")),
             ],
         )
-        db.add_all(
-            [
-                ExtractionResult(
-                    organization_id=organization.id,
-                    document_version_id=version.id,
-                    document_type="invoice",
-                    provider="local",
-                    fields=fields.model_dump(mode="json"),
-                ),
-                ApprovalWorkflow(
-                    organization_id=organization.id,
-                    document_version_id=version.id,
-                    edited_fields=edited.model_dump(mode="json"),
-                ),
-                InvoiceRecord(
-                    organization_id=organization.id,
-                    document_version_id=version.id,
-                    content_sha256=version.content_sha256,
-                    vendor_key="editedvendor",
-                    invoice_key="legacy1",
-                    currency="INR",
-                    total=Decimal("1350.00"),
-                ),
-            ]
+        legacy_insert(
+            "extraction_results",
+            id=uuid4(),
+            organization_id=organization_id,
+            document_version_id=version_id,
+            document_type="invoice",
+            provider="local",
+            fields=fields.model_dump(mode="json"),
         )
-        db.commit()
+        legacy_insert(
+            "approval_workflows",
+            id=uuid4(),
+            organization_id=organization_id,
+            document_version_id=version_id,
+            edited_fields=edited.model_dump(mode="json"),
+        )
+        legacy_insert(
+            "invoices",
+            id=uuid4(),
+            organization_id=organization_id,
+            document_version_id=version_id,
+            content_sha256=digest,
+            vendor_key="editedvendor",
+            invoice_key="legacy1",
+            currency="INR",
+            total=Decimal("1350.00"),
+        )
 
     with database.begin() as connection:
         config.attributes["connection"] = connection

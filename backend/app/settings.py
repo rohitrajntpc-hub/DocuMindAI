@@ -10,7 +10,7 @@ class Settings(BaseSettings):
 
     postgres_user: str = "documind"
     postgres_db: str = "documind"
-    postgres_password: str = ""
+    postgres_password: SecretStr = SecretStr("")
     postgres_host: str = "localhost"
     postgres_port: int = 55432
 
@@ -39,7 +39,7 @@ class Settings(BaseSettings):
         return URL.create(
             "postgresql+psycopg",
             username=self.postgres_user,
-            password=self.postgres_password,
+            password=self.postgres_password.get_secret_value(),
             host=self.postgres_host,
             port=self.postgres_port,
             database=self.postgres_db,

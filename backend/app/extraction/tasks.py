@@ -16,6 +16,7 @@ from app.extraction.workflow import run
 from app.identity.models import Organization
 from app.identity.repository import engine
 from app.identity.security import utcnow
+from app.reporting.notifications import send_pending
 from app.settings import Settings
 
 LOGGER = logging.getLogger(__name__)
@@ -89,3 +90,4 @@ def process(job_id: str, org_id: str) -> None:
 
 queued_process = celery.task(name="documind.process", soft_time_limit=115, time_limit=125)(process)
 queued_scan = celery.task(name="documind.scan")(scan)
+queued_notify = celery.task(name="documind.notify", soft_time_limit=25, time_limit=30)(send_pending)

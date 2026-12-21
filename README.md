@@ -94,3 +94,7 @@ docker compose exec -T backend python -m scripts.seed_demo --demo --fixtures /tm
 ## Purchasing
 
 Organization administrators and finance managers can add vendors, create purchase orders, and record goods receipts. Receipt CSV imports require item_id, reference, received_on, and quantity. Open a document and run the match to compare its extracted or reviewed fields against the order and received quantities.
+
+## Reports and settings
+
+The Settings view includes CSV and PDF exports, organization membership, invoice date locale, external AI consent, and personal notification preferences. Approval and rejection create in-app notifications. Email alerts are opt-in.

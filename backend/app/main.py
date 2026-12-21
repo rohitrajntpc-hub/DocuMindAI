@@ -11,6 +11,8 @@ from app.identity.api import router
 from app.identity.service import AuthError, MembershipError
 from app.metrics.api import router as metrics_router
 from app.purchasing.api import router as purchasing_router
+from app.reporting.api import router as reporting_router
+from app.reporting.settings_api import router as settings_router
 from app.review.api import router as review_router
 from app.settings import Settings
 from app.validation.api import router as validation_router
@@ -30,6 +32,8 @@ app.include_router(validation_router)
 app.include_router(review_router)
 app.include_router(metrics_router)
 app.include_router(purchasing_router)
+app.include_router(reporting_router)
+app.include_router(settings_router)
 app.add_middleware(DocumentUploadLimit, maximum=Settings().document_max_bytes + 65536)
 
 

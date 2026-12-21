@@ -15,6 +15,7 @@ from app.extraction.models import ExtractionResult
 from app.extraction.schema import Evidence, InvoiceFields
 from app.identity.security import utcnow
 from app.identity.service import audit
+from app.reporting.notifications import notify
 from app.review.models import ApprovalAction, ApprovalWorkflow
 from app.validation.service import validate_version
 
@@ -187,6 +188,8 @@ def decide(
     workflow.status = decision
     doc.status = decision
     record(db, doc, workflow, actor_id, decision, message)
+    if decision in {"approved", "rejected"}:
+        notify(db, doc, decision)
     db.commit()
     return view(db, organization_id, document_id)
 

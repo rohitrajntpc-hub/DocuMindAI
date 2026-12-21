@@ -1,14 +1,22 @@
+from io import BytesIO
+from pathlib import Path
 from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import event
+from sqlalchemy import event, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from test_purchasing import organization
 
+from app.documents.service import upload
+from app.extraction.jobs import claim, finish
+from app.extraction.models import ProcessingJob
 from app.extraction.schema import Evidence, ExtractedValue, InvoiceFields, LineItem
+from app.identity.models import Membership
 from app.purchasing.match import discrepancies
+from app.settings import Settings
+from app.validation.models import ValidationIssue
 
 
 def field(value: str) -> ExtractedValue:
@@ -111,3 +119,64 @@ def test_three_way_match_loads_receipts_once_for_multiple_lines(
     finally:
         event.remove(database, "before_cursor_execute", count_receipt_query)
     assert len(receipt_queries) == 1
+
+
+@pytest.mark.parametrize(
+    ("totals", "expected_count"),
+    [(("11.31", "1.31"), 0), (("113.07", "13.07"), 2)],
+)
+def test_worker_persists_po_discrepancies_for_human_review(
+    received_order: UUID,
+    database: Engine,
+    settings: Settings,
+    tmp_path: Path,
+    totals: tuple[str, str],
+    expected_count: int,
+) -> None:
+    settings.document_storage = tmp_path
+    fields = InvoiceFields(
+        po_number=field("PO-PART"),
+        vendor_name=field("Supplier"),
+        currency=field("INR"),
+        total=field(totals[0]),
+        tax_amount=field(totals[1]),
+        line_items=[line()],
+    )
+    with Session(database, expire_on_commit=False) as db:
+        actor = db.scalar(
+            select(Membership.user_id).where(Membership.organization_id == received_order)
+        )
+        assert actor is not None
+        document = upload(
+            db,
+            settings,
+            received_order,
+            actor,
+            "po-invoice.pdf",
+            BytesIO(b"%PDF-1.7\nPurchase order invoice fixture"),
+        )
+        job = db.scalar(
+            select(ProcessingJob).where(ProcessingJob.organization_id == received_order)
+        )
+        assert job is not None
+        taken = claim(db, job.id, received_order)
+        assert taken is not None and taken[0].lease_id is not None
+        finish(
+            db,
+            job.id,
+            received_order,
+            taken[0].lease_id,
+            state={"document_type": "invoice", "provider": "local", "fields": fields},
+        )
+        db.refresh(document)
+        assert document.status == "needs_review"
+        outcomes = list(
+            db.scalars(
+                select(ValidationIssue).where(
+                    ValidationIssue.organization_id == received_order,
+                    ValidationIssue.code == "po_discrepancy",
+                )
+            )
+        )
+    assert len(outcomes) == expected_count
+    assert all(issue.field == "po_number" and issue.severity == "warning" for issue in outcomes)

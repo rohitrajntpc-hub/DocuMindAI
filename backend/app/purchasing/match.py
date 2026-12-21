@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.extraction.schema import InvoiceFields
 from app.purchasing.models import GoodsReceipt, PurchaseOrder, PurchaseOrderItem, Vendor
-from app.validation.invoice import CENTS, normalize, parse_money, value
+from app.validation.invoice import CENTS, normalize, parse_money, parse_quantity, value
 
 
 def discrepancies(db: Session, organization_id: UUID, fields: InvoiceFields) -> list[str]:
@@ -66,12 +66,8 @@ def discrepancies(db: Session, organization_id: UUID, fields: InvoiceFields) -> 
         if item is None:
             errors.append(f"No purchase order item matches {description or 'an unnamed line'}.")
             continue
-        try:
-            quantity = Decimal(value(line.quantity))
-        except ArithmeticError:
-            errors.append(f"Quantity is missing or invalid for {description}.")
-            continue
-        if not quantity.is_finite() or quantity <= 0:
+        quantity = parse_quantity(value(line.quantity))
+        if quantity is None or quantity <= 0:
             errors.append(f"Quantity is missing or invalid for {description}.")
             continue
         invoiced_quantities[item.id] = invoiced_quantities.get(item.id, Decimal(0)) + quantity
@@ -81,16 +77,18 @@ def discrepancies(db: Session, organization_id: UUID, fields: InvoiceFields) -> 
             errors.append(f"Received quantity is below the invoiced amount for {description}.")
         if parse_money(value(line.unit_price)) != item.unit_price:
             errors.append(f"Unit price differs from the purchase order for {description}.")
-    subtotal = Decimal(0)
-    tax = Decimal(0)
-    for item in po_items:
-        billed_quantity = invoiced_quantities.get(item.id)
-        if billed_quantity is None:
-            continue
-        subtotal += item.unit_price * billed_quantity
-        tax += (item.tax * billed_quantity / item.quantity).quantize(CENTS)
-    if parse_money(value(fields.total)) != (subtotal + tax).quantize(CENTS):
-        errors.append("Invoice total differs from the purchase order.")
+    with localcontext() as context:
+        context.prec = 40
+        subtotal = Decimal(0)
+        tax = Decimal(0)
+        for item in po_items:
+            billed_quantity = invoiced_quantities.get(item.id)
+            if billed_quantity is None:
+                continue
+            subtotal += item.unit_price * billed_quantity
+            tax += (item.tax * billed_quantity / item.quantity).quantize(CENTS)
+        if parse_money(value(fields.total)) != (subtotal + tax).quantize(CENTS):
+            errors.append("Invoice total differs from the purchase order.")
     if parse_money(value(fields.tax_amount)) != tax:
         errors.append("Invoice tax differs from the purchase order.")
     return errors

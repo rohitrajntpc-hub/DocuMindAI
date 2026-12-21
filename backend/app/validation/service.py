@@ -8,8 +8,9 @@ from sqlalchemy.orm import Session, aliased
 from app.documents.models import Document, DocumentVersion
 from app.extraction.schema import InvoiceFields
 from app.identity.models import Organization
+from app.purchasing.match import discrepancies
 from app.purchasing.models import Vendor
-from app.validation.invoice import InvoiceFacts, normalize, validate, value
+from app.validation.invoice import InvoiceFacts, Issue, normalize, validate, value
 from app.validation.models import DuplicateMatch, InvoiceRecord, ValidationIssue
 
 
@@ -143,6 +144,14 @@ def validate_version(
             ValidationIssue.invoice_id == invoice.id,
         )
     )
+    issues = [
+        issue for issue in facts.issues if vendor is None or issue.code != "vendor_unverified"
+    ]
+    if value(fields.po_number):
+        issues.extend(
+            Issue("po_discrepancy", "po_number", "warning", message[:250])
+            for message in discrepancies(db, organization_id, fields)
+        )
     db.add_all(
         ValidationIssue(
             organization_id=organization_id,
@@ -152,8 +161,7 @@ def validate_version(
             reason=issue.reason,
             severity=issue.severity,
         )
-        for issue in facts.issues
-        if vendor is None or issue.code != "vendor_unverified"
+        for issue in issues
     )
     detect(db, invoice, version)
     return invoice

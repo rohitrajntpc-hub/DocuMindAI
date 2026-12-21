@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 
 from app.extraction.schema import ExtractedValue, InvoiceFields
 
@@ -58,6 +58,12 @@ def parse_money(text: str) -> Decimal | None:
     if abs(amount) > MAX_MONEY:
         return None
     return amount.quantize(CENTS)
+
+
+def parse_quantity(text: str) -> Decimal | None:
+    if not re.fullmatch(r"\d{1,12}(?:\.\d{1,6})?", text):
+        return None
+    return Decimal(text)
 
 
 def parse_date(text: str, india: bool) -> date | None:
@@ -130,11 +136,10 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
         flag("mixed_gst", "tax_amount", "IGST appears alongside a CGST or SGST charge.", "warning")
     line_totals = []
     for index, line in enumerate(fields.line_items or [], start=1):
-        quantity = value(line.quantity)
+        quantity = parse_quantity(value(line.quantity))
         price = parse_money(value(line.unit_price))
         line_total = parse_money(value(line.total))
-        valid_quantity = bool(re.fullmatch(r"\d{1,12}(?:\.\d{1,6})?", quantity))
-        if not valid_quantity:
+        if quantity is None:
             flag(
                 "invalid_quantity",
                 f"line_items.{index}.quantity",
@@ -150,8 +155,11 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
             flag("invalid_money", f"line_items.{index}.total", "Line total is missing or invalid.")
         if line_total is not None:
             line_totals.append(line_total)
-        if valid_quantity and price is not None and line_total is not None:
-            if (Decimal(quantity) * price).quantize(CENTS) != line_total:
+        if quantity is not None and price is not None and line_total is not None:
+            with localcontext() as context:
+                context.prec = 40
+                expected_total = (quantity * price).quantize(CENTS)
+            if expected_total != line_total:
                 flag(
                     "line_mismatch",
                     f"line_items.{index}.total",

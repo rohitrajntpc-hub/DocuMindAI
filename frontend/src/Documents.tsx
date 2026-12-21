@@ -45,6 +45,7 @@ export function Documents({
   const [statusFilter, setStatusFilter] = useState("");
   const [offset, setOffset] = useState(0);
   const [results, setResults] = useState<Page>();
+  const [listError, setListError] = useState("");
   const [active, setActive] = useState<DocumentRecord>();
   const [versions, setVersions] = useState<Version[]>([]);
   const [extraction, setExtraction] = useState<Extracted>();
@@ -99,6 +100,7 @@ export function Documents({
     if (!selected || !showDocuments) return;
     const controller = new AbortController();
     setResults(undefined);
+    setListError("");
     const params = new URLSearchParams({
       q: query,
       status: approvalQueue ? "confirmed" : statusFilter,
@@ -111,7 +113,7 @@ export function Documents({
         if (!controller.signal.aborted) setResults(page);
       })
       .catch((problem: Error) => {
-        if (!controller.signal.aborted) setError(problem.message);
+        if (!controller.signal.aborted) setListError(problem.message);
       });
     return () => controller.abort();
   }, [call, path, selected, query, statusFilter, offset, revision, approvalQueue, showDocuments]);
@@ -383,7 +385,8 @@ export function Documents({
                   </select>
                 </label>
               )}
-              {!results && !error && <p>Loading documents…</p>}
+              {!results && !listError && <p>Loading documents…</p>}
+              {listError && <p role="alert">{listError}</p>}
               {results?.items.length === 0 && (
                 <p>{approvalQueue ? "No documents awaiting approval." : "No documents found."}</p>
               )}

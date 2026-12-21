@@ -86,7 +86,10 @@ class GeminiProvider:
             timeout=httpx.Timeout(25, connect=5),
         )
         response.raise_for_status()
-        text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+        try:
+            text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+        except (TypeError, KeyError, IndexError) as error:
+            raise ValueError("Unexpected Gemini response structure") from error
         result = InvoiceFields.model_validate_json(text)
         return corroborate(result, pages)
 

@@ -80,6 +80,7 @@ def test_scanned_pdf_and_image_go_through_ocr(
         assert result["fields"].invoice_number is not None
     assert calls == ["image.png", "page.png"]
 
+
 @pytest.mark.skipif(which("tesseract") is None, reason="Tesseract is installed in the worker image")
 def test_real_ocr_on_rendered_invoice(tmp_path: Path) -> None:
     image = Image.new("RGB", (740, 340), "white")
@@ -92,3 +93,23 @@ def test_real_ocr_on_rendered_invoice(tmp_path: Path) -> None:
     assert result["document_type"] == "invoice"
     assert result["fields"].total is not None
     assert result["fields"].total.value == "118.00"
+
+
+def test_gemini_null_candidate_falls_back_to_local(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.extraction.providers import GeminiProvider
+
+    path = tmp_path / "invoice.pdf"
+    create_pdf(path, INVOICE)
+
+    def reply(*args: object, **kwargs: object) -> httpx.Response:
+        return httpx.Response(
+            200, json={"candidates": [None]}, request=httpx.Request("POST", "https://example.com")
+        )
+
+    monkeypatch.setattr(httpx, "post", reply)
+    result = run(path, "application/pdf", GeminiProvider("test-key", "test-model", str))
+    assert result["provider"] == "local"
+    assert result["notes"] == "provider_unavailable"
+    assert result["fields"].total is not None

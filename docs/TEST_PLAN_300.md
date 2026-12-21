@@ -1,6 +1,6 @@
 # Test plan for 300 new cases
 
-Baseline collection used `pytest --collect-only -q` in the cached Python 3.12 worker and collected **82 backend cases**. Vitest and Playwright have separate collections. The baseline suite stays in place. The requested category maxima add up to 345 with five browser cases, so this plan targets 300 across the three runners while retaining all categories.
+Baseline collection used `pytest --collect-only -q` in the cached Python 3.12 worker and collected **82 backend cases**. The separate baseline collections found **15 Vitest cases** and **1 Playwright case**. The baseline suite stays in place. The requested category maxima add up to 345 with five browser cases, so this plan targets 300 across the three runners while retaining all categories.
 
 | Category | Planned | Scenarios |
 |---|---:|---|

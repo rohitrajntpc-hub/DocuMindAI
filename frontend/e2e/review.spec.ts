@@ -72,6 +72,12 @@ test("register, verify, upload, review and approve an invoice", async ({ page, r
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const emailAlerts = page.getByRole("checkbox", { name: /Email me when a document/ });
+  await emailAlerts.click();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+  await expect(emailAlerts).toBeChecked();
+  await page.getByRole("button", { name: "Documents", exact: true }).click();
   await page.locator('input[type="file"]').first().setInputFiles({
     name: "browser-test-invoice.pdf",
     mimeType: "application/pdf",
@@ -92,4 +98,23 @@ test("register, verify, upload, review and approve an invoice", async ({ page, r
   await expect(record).toContainText("E2E-100");
   await expect(record).toContainText("INR 118.00");
   await expect(record).toContainText("approved");
+  await expect
+    .poll(
+      async () => {
+        const response = await request.get(
+          `${mailUrl}/api/v2/search?kind=to&query=${encodeURIComponent(email)}`,
+        );
+        if (!response.ok()) return false;
+        const mailbox = (await response.json()) as {
+          items: { Content: { Headers: { Subject?: string[] }; Body: string } }[];
+        };
+        return mailbox.items.some(
+          ({ Content }) =>
+            Content.Headers.Subject?.includes("DocuMind document decision") &&
+            Content.Body.includes("was approved"),
+        );
+      },
+      { timeout: 50_000 },
+    )
+    .toBe(true);
 });

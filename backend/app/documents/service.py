@@ -2,6 +2,7 @@ from pathlib import PurePosixPath
 from typing import BinaryIO
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.documents import repository
@@ -74,7 +75,12 @@ def upload(
     except BaseException:
         store.remove(blob.key)
         raise
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        store.remove(blob.key)
+        raise
     return doc
 
 

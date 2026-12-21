@@ -81,6 +81,8 @@ test("register, verify, upload, review and approve an invoice", async ({ page, r
   const edit = page.getByRole("button", { name: "Confirm", exact: true });
   await expect(edit).toBeVisible({ timeout: 65_000 });
   await edit.click();
+  await page.getByRole("button", { name: "Approval Center" }).click();
+  await page.getByRole("button", { name: "browser-test-invoice.pdf" }).click();
   const approve = page.getByRole("button", { name: "Approve", exact: true });
   await expect(approve).toBeEnabled({ timeout: 25_000 });
   await approve.click({ timeout: 15_000 });

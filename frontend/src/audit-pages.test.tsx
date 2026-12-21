@@ -156,3 +156,22 @@ it("Organization Settings and User Management render policy and membership data"
   expect((screen.getByLabelText("Verified account email") as HTMLInputElement).type).toBe("email");
   expect(screen.getByRole("button", { name: "Download CSV" })).toBeTruthy();
 });
+
+it("Approval Center loads confirmed documents and exposes finance approval", async () => {
+  fixtureFetch();
+  render(<Documents organizations={[{ ...org, role: "finance_manager" }]} token="fixture" />);
+  fireEvent.click(screen.getByRole("button", { name: "Approval Center" }));
+  expect(await screen.findByRole("heading", { name: "Approval Center" })).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: doc.title }));
+  expect(await screen.findByRole("button", { name: /^Approve$/ })).toBeTruthy();
+  expect(
+    vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("status=confirmed")),
+  ).toBe(true);
+  expect(screen.queryByLabelText("Queue")).toBeNull();
+});
+
+it("Viewer has no Approval Center navigation", () => {
+  fixtureFetch();
+  render(<Documents organizations={[{ ...org, role: "viewer" }]} token="fixture" />);
+  expect(screen.queryByRole("button", { name: "Approval Center" })).toBeNull();
+});

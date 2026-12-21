@@ -33,9 +33,9 @@ export function Documents({
   const [selected, setSelected] = useState(organizations[0]?.id ?? "");
   const organization = organizations.find((org) => org.id === selected);
   const [query, setQuery] = useState("");
-  const [view, setView] = useState<"documents" | "analytics" | "audit" | "purchasing" | "settings">(
-    "documents",
-  );
+  const [view, setView] = useState<
+    "documents" | "approvals" | "analytics" | "audit" | "purchasing" | "settings"
+  >("documents");
   const [statusFilter, setStatusFilter] = useState("");
   const [offset, setOffset] = useState(0);
   const [results, setResults] = useState<Page>();
@@ -49,6 +49,11 @@ export function Documents({
   const preview = useRef<string>(undefined);
   const pendingPreview = useRef<AbortController>();
   const [imagePreview, setImagePreview] = useState<{ url: string; mime: string }>();
+  const approvalQueue = view === "approvals";
+  const showDocuments = approvalQueue || view === "documents";
+  const canApprove = ["org_admin", "finance_manager", "super_admin"].includes(
+    organization?.role ?? "",
+  );
   const path = `/api/organizations/${selected}/documents`;
   const canUpload =
     organization && ["org_admin", "accountant", "super_admin"].includes(organization.role);
@@ -85,12 +90,12 @@ export function Documents({
   );
 
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || !showDocuments) return;
     const controller = new AbortController();
     setResults(undefined);
     const params = new URLSearchParams({
       q: query,
-      status: statusFilter,
+      status: approvalQueue ? "confirmed" : statusFilter,
       limit: String(PAGE_SIZE),
       offset: String(offset),
     });
@@ -103,7 +108,7 @@ export function Documents({
         if (!controller.signal.aborted) setError(problem.message);
       });
     return () => controller.abort();
-  }, [call, path, selected, query, statusFilter, offset, revision]);
+  }, [call, path, selected, query, statusFilter, offset, revision, approvalQueue, showDocuments]);
 
   useEffect(() => {
     if (!active) return;
@@ -156,6 +161,17 @@ export function Documents({
       window.clearTimeout(timer);
     };
   }, [active, call, path, revision]);
+
+  function openDocumentView(next: "documents" | "approvals") {
+    if (view === next) return;
+    clearPreview();
+    setActive(undefined);
+    setError("");
+    setStatus("");
+    setQuery("");
+    setOffset(0);
+    setView(next);
+  }
 
   function feedback(problem: unknown) {
     setError(problem instanceof Error ? problem.message : "Document request failed.");
@@ -274,7 +290,10 @@ export function Documents({
         </select>
       </label>
       <nav aria-label="Workspace views">
-        <button onClick={() => setView("documents")}>Documents</button>
+        <button onClick={() => openDocumentView("documents")}>Documents</button>
+        {canApprove && (
+          <button onClick={() => openDocumentView("approvals")}>Approval Center</button>
+        )}
         <button onClick={() => setView("analytics")}>Analytics</button>
         <button onClick={() => setView("purchasing")}>Purchasing</button>
         <button onClick={() => setView("settings")}>Settings</button>
@@ -295,14 +314,14 @@ export function Documents({
           token={token}
           canManage={["org_admin", "finance_manager", "super_admin"].includes(organization.role)}
         />
-      ) : view !== "documents" ? (
+      ) : view === "analytics" || view === "audit" ? (
         <Metrics section={view} organization={selected} token={token} />
       ) : (
         <>
           <section className="document-layout">
             <div>
-              <h2>Documents</h2>
-              {canUpload && (
+              <h2>{approvalQueue ? "Approval Center" : "Documents"}</h2>
+              {canUpload && !approvalQueue && (
                 <label
                   className="drop-zone"
                   onDragOver={(event) => event.preventDefault()}
@@ -328,24 +347,28 @@ export function Documents({
                   }}
                 />
               </label>
-              <label>
-                Queue
-                <select
-                  value={statusFilter}
-                  onChange={(event) => {
-                    setStatusFilter(event.currentTarget.value);
-                    setOffset(0);
-                  }}
-                >
-                  <option value="">All documents</option>
-                  <option value="needs_review">Awaiting review</option>
-                  <option value="confirmed">Awaiting approval</option>
-                  <option value="approved">Approved</option>
-                  <option value="rejected">Rejected</option>
-                </select>
-              </label>
+              {!approvalQueue && (
+                <label>
+                  Queue
+                  <select
+                    value={statusFilter}
+                    onChange={(event) => {
+                      setStatusFilter(event.currentTarget.value);
+                      setOffset(0);
+                    }}
+                  >
+                    <option value="">All documents</option>
+                    <option value="needs_review">Awaiting review</option>
+                    <option value="confirmed">Awaiting approval</option>
+                    <option value="approved">Approved</option>
+                    <option value="rejected">Rejected</option>
+                  </select>
+                </label>
+              )}
               {!results && !error && <p>Loading documents…</p>}
-              {results?.items.length === 0 && <p>No documents found.</p>}
+              {results?.items.length === 0 && (
+                <p>{approvalQueue ? "No documents awaiting approval." : "No documents found."}</p>
+              )}
               {results && results.items.length > 0 && (
                 <ul className="document-list">
                   {results.items.map((item) => (
@@ -381,7 +404,7 @@ export function Documents({
             {active && (
               <div>
                 <h2>{active.title}</h2>
-                {canUpload && (
+                {canUpload && !approvalQueue && (
                   <label>
                     Upload a new version
                     <input
@@ -449,9 +472,7 @@ export function Documents({
                     documentPath={`${path}/${active.id}`}
                     token={token}
                     canEdit={Boolean(canUpload)}
-                    canApprove={["org_admin", "finance_manager", "super_admin"].includes(
-                      organization.role,
-                    )}
+                    canApprove={canApprove}
                     updated={() => setRevision((current) => current + 1)}
                   />
                 )}
@@ -461,7 +482,7 @@ export function Documents({
                   document={active.id}
                   token={token}
                 />
-                {canDelete && (
+                {canDelete && !approvalQueue && (
                   <button className="delete-document" onClick={remove}>
                     Delete document
                   </button>

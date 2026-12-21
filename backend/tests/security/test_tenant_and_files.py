@@ -82,6 +82,8 @@ def test_audit_tenant_boundary_for_documents_invoice_data_audit_and_exports(
         f"/documents/{doc_b}",
         f"/documents/{doc_b}/findings",
         f"/documents/{doc_b}/extraction",
+        "/invoices",
+        f"/invoices/{doc_b}/lines",
         "/audit",
         "/reports/invoices/csv",
         "/reports/invoices/pdf",
@@ -91,6 +93,8 @@ def test_audit_tenant_boundary_for_documents_invoice_data_audit_and_exports(
         assert response.status_code == 403, suffix
         assert "tenant-b-invoice" not in response.text
     assert client.get(f"{scope_a}/documents/{doc_b}/findings", headers=headers_a).status_code == 404
+    assert client.get(f"{scope_a}/invoices/{doc_b}/lines", headers=headers_a).status_code == 404
+    assert client.get(f"{scope_a}/invoices", headers=headers_a).json()["items"] == []
     assert "317.42" in client.get(f"{scope_b}/reports/invoices/csv", headers=headers_b).text
     assert "317.42" not in client.get(f"{scope_a}/reports/invoices/csv", headers=headers_a).text
 
@@ -140,7 +144,7 @@ def test_audit_viewer_cannot_approve_or_delete(
     )
 
 
-def test_audit_upload_rejects_renamed_executable_and_bounds_storage(
+def test_upload_rejects_fake_pdf_and_oversize_and_confines_paths(
     client: TestClient,
     deliveries: dict,
     settings: Settings,

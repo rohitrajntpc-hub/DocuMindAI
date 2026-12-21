@@ -39,6 +39,7 @@ services:
       BACKEND_POSTGRES_PASSWORD: ${BACKEND_POSTGRES_PASSWORD:?Set BACKEND_POSTGRES_PASSWORD in .env}
     volumes:
       - ./backend/scripts/provision_api_role.py:/app/provision_api_role.py:ro
+      - ./backend/migrations:/app/migrations:ro
     command: ["sh", "-c", "alembic upgrade head && python /app/provision_api_role.py"]
     depends_on:
       db:

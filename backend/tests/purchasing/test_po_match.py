@@ -1,3 +1,4 @@
+from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 from uuid import UUID
@@ -7,16 +8,16 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
-from test_purchasing import organization
+from test_purchasing import PASSWORD, organization
 
 from app.documents.service import upload
 from app.extraction.jobs import claim, finish
-from app.extraction.models import ProcessingJob
+from app.extraction.models import ExtractedField, ProcessingJob
 from app.extraction.schema import Evidence, ExtractedValue, InvoiceFields, LineItem
 from app.identity.models import Membership
 from app.purchasing.match import discrepancies
 from app.settings import Settings
-from app.validation.models import ValidationIssue
+from app.validation.models import InvoiceLineItem, ValidationIssue
 
 
 def field(value: str) -> ExtractedValue:
@@ -126,6 +127,7 @@ def test_three_way_match_loads_receipts_once_for_multiple_lines(
     [(("11.31", "1.31"), 0), (("113.07", "13.07"), 2)],
 )
 def test_worker_persists_po_discrepancies_for_human_review(
+    client: TestClient,
     received_order: UUID,
     database: Engine,
     settings: Settings,
@@ -170,6 +172,15 @@ def test_worker_persists_po_discrepancies_for_human_review(
         )
         db.refresh(document)
         assert document.status == "needs_review"
+        extracted = db.scalar(
+            select(ExtractedField).where(ExtractedField.field_name == "vendor_name")
+        )
+        assert extracted is not None and extracted.value == "Supplier"
+        assert extracted.evidence["page"] == 1
+        normalized = db.scalar(select(InvoiceLineItem))
+        assert normalized is not None
+        assert normalized.quantity == Decimal("1") and normalized.unit_price == Decimal("10")
+        assert normalized.line_total is None
         outcomes = list(
             db.scalars(
                 select(ValidationIssue).where(
@@ -180,3 +191,15 @@ def test_worker_persists_po_discrepancies_for_human_review(
         )
     assert len(outcomes) == expected_count
     assert all(issue.field == "po_number" and issue.severity == "warning" for issue in outcomes)
+
+    access = client.post(
+        "/auth/login", json={"email": "partial-match@example.com", "password": PASSWORD}
+    )
+    assert access.status_code == 200
+    headers = {"Authorization": f"Bearer {access.json()['access_token']}"}
+    response = client.get(
+        f"/organizations/{received_order}/invoices/{document.id}/lines", headers=headers
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()[0]["unit_price"] == "10.00"
+    assert response.json()[0]["source"]["description"]["value"] == "Paper"

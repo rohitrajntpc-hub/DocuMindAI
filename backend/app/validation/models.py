@@ -1,8 +1,10 @@
 from datetime import date
 from decimal import Decimal
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import Date, ForeignKeyConstraint, Numeric, String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.identity.models import Base
@@ -65,3 +67,25 @@ class DuplicateMatch(Base):
     matched_invoice_id: Mapped[UUID]
     confidence: Mapped[Decimal] = mapped_column(Numeric(4, 3))
     reason: Mapped[str] = mapped_column(String(250))
+
+
+class InvoiceLineItem(Base):
+    __tablename__ = "invoice_line_items"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "invoice_id", "position"),
+        ForeignKeyConstraint(
+            ["invoice_id", "organization_id"],
+            ["invoices.id", "invoices.organization_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID]
+    invoice_id: Mapped[UUID]
+    position: Mapped[int]
+    description: Mapped[str | None] = mapped_column(String(250))
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 6))
+    unit_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    line_total: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    source: Mapped[dict[str, Any]] = mapped_column(JSONB)

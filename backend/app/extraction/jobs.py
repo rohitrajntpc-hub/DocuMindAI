@@ -8,7 +8,7 @@ from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.documents.models import Document, DocumentVersion
-from app.extraction.models import ExtractionResult, ProcessingJob
+from app.extraction.models import ExtractedField, ExtractionResult, ProcessingJob
 
 if TYPE_CHECKING:
     from app.extraction.workflow import ExtractionState
@@ -138,6 +138,18 @@ def finish(
                 fields=state["fields"].model_dump(mode="json"),
                 notes=state.get("notes"),
             )
+        )
+        db.flush()
+        db.add_all(
+            ExtractedField(
+                organization_id=organization_id,
+                document_version_id=version.id,
+                field_name=name,
+                value=field["value"],
+                evidence=field["evidence"],
+            )
+            for name, field in state["fields"].model_dump(mode="json").items()
+            if name != "line_items" and field is not None
         )
         job.status = "completed"
         document.status = "needs_review"

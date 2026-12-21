@@ -6,6 +6,8 @@ function invoicePdf(): Buffer {
     "Vendor: Browser Test Vendor",
     "Invoice Number: E2E-100",
     "Invoice Date: 2026-01-01",
+    "Description | Qty | Unit Price | Amount",
+    "Paper | 2 | 50.00 | 100.00",
     "Subtotal: 100.00",
     "Tax Amount: 18.00",
     "Total: 118.00",
@@ -93,7 +95,25 @@ test("register, verify, upload, review and approve an invoice", async ({ page, r
   await expect(approve).toBeEnabled({ timeout: 25_000 });
   await approve.click({ timeout: 15_000 });
   await expect(page.getByText("Status · approved")).toBeVisible();
+  const register = page.waitForResponse((response) => response.url().includes("/invoices?"));
   await page.getByRole("button", { name: "Invoices", exact: true }).click();
+  const registerResponse = await register;
+  const items = (await registerResponse.json()) as {
+    items: { document_id: string; number: string }[];
+  };
+  const invoice = items.items.find((item) => item.number === "E2E-100");
+  expect(invoice).toBeDefined();
+  const linesUrl = new URL(registerResponse.url());
+  linesUrl.pathname += `/${invoice?.document_id}/lines`;
+  linesUrl.search = "";
+  const authorization = await registerResponse.request().headerValue("authorization");
+  const lines = await request.get(linesUrl.toString(), {
+    headers: { Authorization: authorization ?? "" },
+  });
+  expect(lines.ok()).toBe(true);
+  expect(await lines.json()).toMatchObject([
+    { description: "Paper", unit_price: "50.00", line_total: "100.00" },
+  ]);
   const record = page.getByRole("row").filter({ hasText: "browser-test-invoice.pdf" });
   await expect(record).toContainText("E2E-100");
   await expect(record).toContainText("INR 118.00");

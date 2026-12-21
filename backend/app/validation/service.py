@@ -10,8 +10,16 @@ from app.extraction.schema import InvoiceFields
 from app.identity.models import Organization
 from app.purchasing.match import discrepancies
 from app.purchasing.models import Vendor
-from app.validation.invoice import InvoiceFacts, Issue, normalize, validate, value
-from app.validation.models import DuplicateMatch, InvoiceRecord, ValidationIssue
+from app.validation.invoice import (
+    InvoiceFacts,
+    Issue,
+    normalize,
+    parse_money,
+    parse_quantity,
+    validate,
+    value,
+)
+from app.validation.models import DuplicateMatch, InvoiceLineItem, InvoiceRecord, ValidationIssue
 
 
 def active_invoices(organization_id: UUID) -> Select[tuple[InvoiceRecord]]:
@@ -162,6 +170,25 @@ def validate_version(
             severity=issue.severity,
         )
         for issue in issues
+    )
+    db.execute(
+        delete(InvoiceLineItem).where(
+            InvoiceLineItem.organization_id == organization_id,
+            InvoiceLineItem.invoice_id == invoice.id,
+        )
+    )
+    db.add_all(
+        InvoiceLineItem(
+            organization_id=organization_id,
+            invoice_id=invoice.id,
+            position=position,
+            description=value(line.description) or None,
+            quantity=parse_quantity(value(line.quantity)),
+            unit_price=parse_money(value(line.unit_price)),
+            line_total=parse_money(value(line.total)),
+            source=line.model_dump(mode="json"),
+        )
+        for position, line in enumerate(fields.line_items or [], start=1)
     )
     detect(db, invoice, version)
     return invoice

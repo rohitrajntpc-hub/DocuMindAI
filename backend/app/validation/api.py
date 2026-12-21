@@ -4,16 +4,18 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 
 from app.documents import repository, service
 from app.documents.models import Document, DocumentVersion
+from app.documents.storage import UploadError
 from app.extraction.api import Reader
 from app.extraction.models import ExtractionResult
+from app.extraction.schema import LineItem
 from app.identity.api import Db
 from app.review.models import ApprovalWorkflow
-from app.validation.models import DuplicateMatch, InvoiceRecord, ValidationIssue
+from app.validation.models import DuplicateMatch, InvoiceLineItem, InvoiceRecord, ValidationIssue
 from app.validation.service import active_invoices
 
 router = APIRouter(prefix="/organizations/{organization_id}", tags=["validation"])
@@ -138,3 +140,32 @@ def invoice_register(
         items=[InvoiceSummary.model_validate(row) for row in rows[:limit]],
         has_more=len(rows) > limit,
     )
+
+
+class InvoiceLineView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    position: int
+    description: str | None
+    quantity: Decimal | None
+    unit_price: Decimal | None
+    line_total: Decimal | None
+    source: LineItem
+
+
+@router.get("/invoices/{document_id}/lines")
+def invoice_lines(
+    organization_id: UUID, document_id: UUID, db: Db, reader: Reader
+) -> list[InvoiceLineView]:
+    invoice = db.scalar(active_invoices(organization_id).where(Document.id == document_id))
+    if invoice is None:
+        raise UploadError(404, "Invoice not found")
+    rows = db.scalars(
+        select(InvoiceLineItem)
+        .where(
+            InvoiceLineItem.organization_id == organization_id,
+            InvoiceLineItem.invoice_id == invoice.id,
+        )
+        .order_by(InvoiceLineItem.position)
+    )
+    return [InvoiceLineView.model_validate(row) for row in rows]

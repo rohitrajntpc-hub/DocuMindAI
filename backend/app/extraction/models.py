@@ -54,3 +54,22 @@ class ExtractionResult(Base):
     fields: Mapped[dict[str, Any]] = mapped_column(JSONB)
     notes: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ExtractedField(Base):
+    __tablename__ = "extracted_fields"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "document_version_id", "field_name"),
+        ForeignKeyConstraint(
+            ["organization_id", "document_version_id"],
+            ["extraction_results.organization_id", "extraction_results.document_version_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    organization_id: Mapped[UUID]
+    document_version_id: Mapped[UUID]
+    field_name: Mapped[str] = mapped_column(String(64))
+    value: Mapped[str] = mapped_column(String(250))
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB)

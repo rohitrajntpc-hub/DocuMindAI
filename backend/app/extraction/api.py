@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.documents import repository, service
-from app.extraction.models import ExtractionResult, ProcessingJob
+from app.extraction.models import ExtractedField, ExtractionResult, ProcessingJob
 from app.extraction.schema import InvoiceFields
 from app.identity.api import Db, require_permission
 from app.identity.models import Organization, User
@@ -53,12 +53,24 @@ def extraction(
             ExtractionResult.document_version_id == version.id,
         )
     )
+    fields = None
+    if result is not None:
+        data = dict(result.fields)
+        rows = db.scalars(
+            select(ExtractedField).where(
+                ExtractedField.organization_id == organization_id,
+                ExtractedField.document_version_id == version.id,
+            )
+        )
+        for row in rows:
+            data[row.field_name] = {"value": row.value, "evidence": row.evidence}
+        fields = InvoiceFields.model_validate(data)
     return ExtractionView(
         status=document.status,
         attempts=job.attempts if job else 0,
         provider=result.provider if result else None,
         document_type=result.document_type if result else None,
-        fields=InvoiceFields.model_validate(result.fields) if result else None,
+        fields=fields,
         outcome=result.notes if result else job.error_code if job else None,
     )
 

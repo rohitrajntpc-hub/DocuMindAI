@@ -89,3 +89,61 @@ def test_human_confirmation_approval_and_audit(
         assert edit_action is not None and edit_action.change is not None
         assert edit_action.change["total"]["old"]["value"] == "100.00"
         assert edit_action.change["total"]["new"]["value"] == "120.00"
+
+
+def test_rejected_invoice_can_be_reprocessed_with_a_new_version(
+    client: TestClient,
+    deliveries: dict,
+    database: Engine,
+    settings: Settings,
+    tmp_path: Path,
+) -> None:
+    settings.document_storage = tmp_path
+    organization, owner = member(client, deliveries, "reject-review@example.com")
+    base = f"/organizations/{organization}/documents"
+    uploaded = client.post(
+        base, headers=owner, files={"file": ("review.pdf", b"%PDF-1.7\nReview fixture")}
+    )
+    assert uploaded.status_code == 201
+    resource = f"{base}/{uploaded.json()['id']}"
+    fields = LocalProvider().extract(["INVOICE\nInvoice Number: R-1\nVendor: Example"])
+    with Session(database, expire_on_commit=False) as db:
+        initial = db.scalar(select(ProcessingJob))
+        assert initial is not None
+        taken = claim(db, initial.id, organization)
+        assert taken is not None and taken[0].lease_id is not None
+        finish(
+            db,
+            initial.id,
+            organization,
+            taken[0].lease_id,
+            state={"document_type": "invoice", "provider": "local", "fields": fields},
+        )
+    decision = f"{resource}/review/decision"
+    assert client.post(decision, headers=owner, json={"action": "reject"}).status_code == 422
+    rejected = client.post(
+        decision, headers=owner, json={"action": "reject", "message": "Missing reference"}
+    )
+    assert rejected.status_code == 200
+    assert rejected.json()["status"] == "rejected"
+    assert rejected.json()["history"][-1]["message"] == "Missing reference"
+    queued = client.post(f"{resource}/review/reprocess", headers=owner)
+    assert queued.status_code == 200
+    assert queued.json()["status"] == "queued"
+    versions = client.get(f"{resource}/versions", headers=owner).json()
+    assert [version["number"] for version in versions] == [2, 1]
+
+    with Session(database, expire_on_commit=False) as db:
+        retry = db.scalar(select(ProcessingJob).where(ProcessingJob.status == "queued"))
+        assert retry is not None
+        claimed = claim(db, retry.id, organization)
+        assert claimed is not None and claimed[0].lease_id is not None
+        finish(
+            db,
+            retry.id,
+            organization,
+            claimed[0].lease_id,
+            state={"document_type": "invoice", "provider": "local", "fields": fields},
+        )
+        assert set(db.scalars(select(ApprovalAction.action))) == {"rejected", "reprocessed"}
+    assert client.get(f"{resource}/review", headers=owner).json()["status"] == "needs_review"

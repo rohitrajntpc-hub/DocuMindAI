@@ -28,21 +28,39 @@ services:
     ports:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
+  migrate:
+    pull_policy: never
+    image: ${COMPOSE_PROJECT_NAME:-documindai}-backend
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      BACKEND_POSTGRES_USER: ${BACKEND_POSTGRES_USER:-documind_api}
+      BACKEND_POSTGRES_PASSWORD: ${BACKEND_POSTGRES_PASSWORD:?Set BACKEND_POSTGRES_PASSWORD in .env}
+    volumes:
+      - ./backend/scripts/provision_api_role.py:/app/provision_api_role.py:ro
+    command: ["sh", "-c", "alembic upgrade head && python /app/provision_api_role.py"]
+    depends_on:
+      db:
+        condition: service_healthy
   backend:
+    image: ${COMPOSE_PROJECT_NAME:-documindai}-backend
     build: ./backend
     env_file: .env
     environment:
       POSTGRES_HOST: db
       POSTGRES_PORT: 5432
+      POSTGRES_USER: ${BACKEND_POSTGRES_USER:-documind_api}
+      POSTGRES_PASSWORD: ${BACKEND_POSTGRES_PASSWORD:?Set BACKEND_POSTGRES_PASSWORD in .env}
       REDIS_URL: redis://redis:6379/0
       SMTP_HOST: mailhog
       SMTP_PORT: 1025
     volumes:
       - document-files:/app/storage
-    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --log-config logging.json --no-access-log"]
+    command: ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --log-config logging.json --no-access-log"]
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     ports:

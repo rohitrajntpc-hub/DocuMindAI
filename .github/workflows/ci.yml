@@ -22,8 +22,9 @@ jobs:
         run: |
           Copy-Item .env.example .env
           $db = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
+          $apiDb = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
           $jwt = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')
-          (Get-Content .env) -replace '^POSTGRES_PASSWORD=$', "POSTGRES_PASSWORD=$db" -replace '^JWT_SECRET=$', "JWT_SECRET=$jwt" | Set-Content .env
+          (Get-Content .env) -replace '^POSTGRES_PASSWORD=$', "POSTGRES_PASSWORD=$db" -replace '^BACKEND_POSTGRES_PASSWORD=$', "BACKEND_POSTGRES_PASSWORD=$apiDb" -replace '^JWT_SECRET=$', "JWT_SECRET=$jwt" | Set-Content .env
       - name: Build and start services
         run: docker compose up -d --build --wait
       - name: Lint Python

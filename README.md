@@ -10,16 +10,19 @@ From the project directory in PowerShell, create local credentials once:
 Copy-Item .env.example .env
 $random = [Security.Cryptography.RandomNumberGenerator]::Create()
 $databaseBytes = New-Object byte[] 32
+$apiBytes = New-Object byte[] 32
 $jwtBytes = New-Object byte[] 48
 try {
     $random.GetBytes($databaseBytes)
+    $random.GetBytes($apiBytes)
     $random.GetBytes($jwtBytes)
 } finally {
     $random.Dispose()
 }
 $databasePassword = [Convert]::ToBase64String($databaseBytes)
+$apiPassword = [Convert]::ToBase64String($apiBytes)
 $jwtSecret = [Convert]::ToBase64String($jwtBytes)
-(Get-Content .env) -replace '^POSTGRES_PASSWORD=$', "POSTGRES_PASSWORD=$databasePassword" -replace '^JWT_SECRET=$', "JWT_SECRET=$jwtSecret" | Set-Content .env
+(Get-Content .env) -replace '^POSTGRES_PASSWORD=$', "POSTGRES_PASSWORD=$databasePassword" -replace '^BACKEND_POSTGRES_PASSWORD=$', "BACKEND_POSTGRES_PASSWORD=$apiPassword" -replace '^JWT_SECRET=$', "JWT_SECRET=$jwtSecret" | Set-Content .env
 docker compose up -d --build --wait
 Invoke-RestMethod http://127.0.0.1:8000/health
 ```
@@ -29,11 +32,17 @@ Open http://127.0.0.1:5173 for the web app, http://127.0.0.1:8000/docs for API d
 ```powershell
 docker compose run --rm backend ruff check .
 docker compose run --rm backend mypy app
-docker compose run --rm backend pytest
+docker compose exec -T worker pytest
 docker compose build frontend
 ```
 
 For host development with Python 3.12 and Node 20, start PostgreSQL (host port 55432), Redis and MailHog with `docker compose up -d db redis mailhog`. From the repository root, create the backend virtual environment using the Python 3.12 interpreter (`python -m venv backend/.venv` when Python 3.12 is on PATH). From backend, install via `./.venv/Scripts/python.exe -m pip install -r requirements.txt -r requirements-auth.txt -r requirements-extraction.txt python-multipart==0.0.33`, run `./.venv/Scripts/python.exe -m alembic upgrade head`, then run `./.venv/Scripts/python.exe -m uvicorn app.main:app --reload`. In a separate PowerShell session from frontend, run `npm ci` and `npm run dev`.
+
+### Upgrade an existing local stack
+
+Add a new `BACKEND_POSTGRES_PASSWORD` to the existing `.env` using the same random generation above. Keep `POSTGRES_PASSWORD` as the credential for the existing database volume. Set `BACKEND_POSTGRES_USER` to a dedicated login or use the default `documind_api`. Run `docker compose up -d --wait` with the existing images. The migration service provisions the API role before startup. The worker runs integration tests because their fixtures create PostgreSQL schemas.
+
+For a host-run API, run migrations with the owner first. Set the API process's POSTGRES_USER and POSTGRES_PASSWORD to the restricted login in its own PowerShell session.
 
 ## Foundation verification
 
@@ -48,9 +57,9 @@ The four organization roles are organization administrator, finance manager, acc
 Run the targeted tests first and then the full suite with branch coverage.
 
 ```powershell
-docker compose exec -T backend pytest tests/auth -x -q
-docker compose exec -T backend coverage run --source app --branch -m pytest -q
-docker compose exec -T backend coverage report
+docker compose exec -T worker pytest tests/auth -x -q
+docker compose exec -T worker coverage run --source app --branch -m pytest -q
+docker compose exec -T worker coverage report
 ```
 
 Integration tests create and remove their own PostgreSQL schemas and exercise the running Redis instance. For local browser checks, MailHog receives verification and password reset email without delivering to external recipients.
@@ -70,7 +79,7 @@ Compose starts a Celery worker and scheduler alongside PostgreSQL and Redis. A s
 The local rule-based provider is the default. To enable Gemini, configure GEMINI_API_KEY and GEMINI_MODEL and then explicitly enable external AI in that organization through the data-policy API. Before sending text, the worker removes email addresses and recognized account-number lines. It verifies evidence against the original local text and falls back to local extraction if the provider fails. [Gemini structured output documentation](https://ai.google.dev/gemini-api/docs/structured-output)
 
 ```powershell
-docker compose exec -T backend pytest tests/extraction -x -q
+docker compose exec -T worker pytest tests/extraction -x -q
 docker compose exec -T worker tesseract --version
 docker compose exec -T worker celery -A app.extraction.celery_app:celery inspect ping
 ```
@@ -106,7 +115,7 @@ Set-Location D:\DocuMindAI
 docker compose up -d --build --wait
 Invoke-RestMethod http://127.0.0.1:8000/health
 Invoke-RestMethod http://127.0.0.1:8000/ready
-docker compose exec -T backend pytest tests/auth -x -q
+docker compose exec -T worker pytest tests/auth -x -q
 docker compose exec -T worker coverage run --source app --branch -m pytest -q
 docker compose exec -T worker coverage report
 ```

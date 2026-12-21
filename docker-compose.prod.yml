@@ -6,7 +6,14 @@ services:
   mailhog:
     profiles: ["local-email"]
     ports: !reset []
+  migrate:
+    profiles: ["local-bootstrap"]
   backend:
+    depends_on: !override
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     ports: !reset []
     environment:
       COOKIE_SECURE: "true"

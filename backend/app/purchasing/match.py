@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.extraction.schema import InvoiceFields
 from app.purchasing.models import GoodsReceipt, PurchaseOrder, PurchaseOrderItem, Vendor
-from app.validation.invoice import normalize, parse_money, value
+from app.validation.invoice import CENTS, normalize, parse_money, value
 
 
 def discrepancies(db: Session, organization_id: UUID, fields: InvoiceFields) -> list[str]:
@@ -75,10 +75,16 @@ def discrepancies(db: Session, organization_id: UUID, fields: InvoiceFields) -> 
             errors.append(f"Received quantity is below the invoiced amount for {description}.")
         if parse_money(value(line.unit_price)) != item.unit_price:
             errors.append(f"Unit price differs from the purchase order for {description}.")
-    declared_total = parse_money(value(fields.total))
-    po_total = sum((item.unit_price * item.quantity + item.tax for item in po_items), Decimal(0))
-    if declared_total is None or declared_total != po_total.quantize(Decimal("0.01")):
+    subtotal = Decimal(0)
+    tax = Decimal(0)
+    for item in po_items:
+        quantity = invoiced_quantities.get(item.id)
+        if quantity is None:
+            continue
+        subtotal += item.unit_price * quantity
+        tax += (item.tax * quantity / item.quantity).quantize(CENTS)
+    if parse_money(value(fields.total)) != (subtotal + tax).quantize(CENTS):
         errors.append("Invoice total differs from the purchase order.")
-    if parse_money(value(fields.tax_amount)) != sum((item.tax for item in po_items), Decimal(0)):
+    if parse_money(value(fields.tax_amount)) != tax:
         errors.append("Invoice tax differs from the purchase order.")
     return errors

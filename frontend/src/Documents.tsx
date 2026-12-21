@@ -496,6 +496,7 @@ export function Documents({
                     token={token}
                     canEdit={Boolean(canUpload)}
                     canApprove={canApprove}
+                    actorRole={organization.role}
                     updated={() => setRevision((current) => current + 1)}
                   />
                 )}

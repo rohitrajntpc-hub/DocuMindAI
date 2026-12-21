@@ -172,6 +172,12 @@ it("Organization Settings and User Management render policy and membership data"
   render(<Settings organization={org.id} token="fixture" canAdminister canReport />);
   expect(await screen.findByText(/member@example.com/)).toBeTruthy();
   expect(screen.getByDisplayValue("Audit organization")).toBeTruthy();
+  const threshold = screen.getByLabelText("Invoice approval threshold") as HTMLInputElement;
+  fireEvent.change(threshold, { target: { value: "1.234" } });
+  expect(threshold.validity.patternMismatch).toBe(true);
+  fireEvent.change(threshold, { target: { value: "100.00" } });
+  expect(threshold.validity.valid).toBe(true);
+  expect(screen.getByLabelText("Threshold currency")).toBeTruthy();
   expect((screen.getByLabelText("Verified account email") as HTMLInputElement).type).toBe("email");
   expect(screen.getByRole("button", { name: "Download CSV" })).toBeTruthy();
 });

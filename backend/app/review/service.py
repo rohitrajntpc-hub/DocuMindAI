@@ -13,10 +13,13 @@ from app.documents.storage import UploadError
 from app.extraction.jobs import enqueue
 from app.extraction.models import ExtractionResult
 from app.extraction.schema import Evidence, InvoiceFields
+from app.identity.models import Organization
+from app.identity.repository import membership_for
 from app.identity.security import utcnow
 from app.identity.service import audit
 from app.reporting.notifications import notify
 from app.review.models import ApprovalAction, ApprovalWorkflow
+from app.validation.models import InvoiceRecord
 from app.validation.service import validate_version
 
 Decision = Literal["confirmed", "approved", "rejected"]
@@ -34,6 +37,8 @@ class ReviewView(BaseModel):
     status: str
     fields: InvoiceFields
     history: list[ActionView]
+    requires_accountant_submission: bool = False
+    requires_finance_approval: bool = False
 
 
 def current(
@@ -72,6 +77,31 @@ def source_fields(
     return InvoiceFields.model_validate(source.fields) if source else InvoiceFields()
 
 
+def approval_route(
+    db: Session, version: DocumentVersion, *, lock: bool = False
+) -> Literal["accountant", "finance_manager"] | None:
+    organization = db.get_one(Organization, version.organization_id, with_for_update=lock)
+    threshold = organization.approval_threshold
+    if threshold is None:
+        return None
+    invoice = db.scalar(
+        select(InvoiceRecord).where(
+            InvoiceRecord.organization_id == version.organization_id,
+            InvoiceRecord.document_version_id == version.id,
+        )
+    )
+    if invoice is None:
+        return None
+    if (
+        invoice.total is None
+        or invoice.total < 0
+        or invoice.currency != organization.approval_currency
+        or invoice.total > threshold
+    ):
+        return "finance_manager"
+    return "accountant"
+
+
 def view(db: Session, organization_id: UUID, document_id: UUID) -> ReviewView:
     doc, version, workflow = current(db, organization_id, document_id)
     history = []
@@ -93,8 +123,14 @@ def view(db: Session, organization_id: UUID, document_id: UUID) -> ReviewView:
             )
             for item in actions
         ]
+    route = approval_route(db, version)
     return ReviewView(
-        status=doc.status, fields=source_fields(db, version, workflow), history=history
+        status=doc.status,
+        fields=source_fields(db, version, workflow),
+        history=history,
+        requires_accountant_submission=route == "accountant",
+        requires_finance_approval=route == "finance_manager"
+        or bool(workflow and workflow.finance_approval_required),
     )
 
 
@@ -160,6 +196,7 @@ def edit(
         fields = InvoiceFields.model_validate(after)
         workflow.edited_fields = fields.model_dump(mode="json")
         workflow.status = "pending"
+        workflow.finance_approval_required = False
         doc.status = "needs_review"
         validate_version(db, organization_id, version, fields)
         record(db, doc, workflow, actor_id, "edited", change=changes)
@@ -185,9 +222,25 @@ def decide(
     if decision == "rejected" and not message:
         raise UploadError(422, "A rejection reason is required")
     workflow = workflow_for(db, organization_id, version, existing)
+    route = approval_route(db, version, lock=True) if decision != "rejected" else None
+    change = None
+    if decision == "confirmed":
+        if route == "accountant":
+            membership = membership_for(db, organization_id, actor_id)
+            if membership is None or membership.role_name != "accountant":
+                raise UploadError(403, "An Accountant must submit this invoice")
+        workflow.finance_approval_required = route == "finance_manager"
+        change = {"approval_route": route or "standard"}
+    elif decision == "approved" and (
+        workflow.finance_approval_required or route == "finance_manager"
+    ):
+        membership = membership_for(db, organization_id, actor_id)
+        if membership is None or membership.role_name != "finance_manager":
+            raise UploadError(403, "A Finance Manager must approve this invoice")
+        change = {"approval_route": "finance_manager"}
     workflow.status = decision
     doc.status = decision
-    record(db, doc, workflow, actor_id, decision, message)
+    record(db, doc, workflow, actor_id, decision, message, change=change)
     if decision in {"approved", "rejected"}:
         notify(db, doc, decision)
     db.commit()

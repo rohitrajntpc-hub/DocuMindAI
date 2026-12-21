@@ -107,7 +107,7 @@ Organization administrators and finance managers can add vendors, create purchas
 
 ## Approval Center and invoices
 
-The Approval Center lists confirmed documents and opens the existing review controls for authorized approvers. The Invoices view shows paginated, tenant-scoped records from active document versions and opens the source document for review. Migration 0010 backfills normalized fields and Decimal line items from existing extraction and review data.
+Organization administrators can enable an invoice approval threshold with a currency. At or below that amount an Accountant submits the invoice for human approval. Above it a Finance Manager must approve. Missing amounts and different currencies also require a Finance Manager. The Approval Center lists confirmed documents and opens the existing review controls for authorized approvers. The Invoices view shows paginated, tenant-scoped records from active document versions and opens the source document for review. Migration 0010 backfills normalized fields and Decimal line items from existing extraction and review data.
 ## Reports and settings
 
 The Settings view includes CSV and PDF exports, organization membership, invoice date locale, external AI consent, and personal notification preferences. Approval and rejection create in-app notifications. Email alerts are opt-in.

@@ -31,8 +31,11 @@ def test_report_formats_settings_and_notifications(
     organization = UUID(client.get("/auth/me", headers=headers).json()["organizations"][0]["id"])
     endpoint = f"/organizations/{organization}"
     settings = {"name": "Reports updated", "validation_locale": "US", "external_ai_enabled": False}
-    assert client.put(f"{endpoint}/settings", headers=headers, json=settings).json() == settings
-    assert client.get(f"{endpoint}/settings", headers=headers).json() == settings
+    updated = client.put(f"{endpoint}/settings", headers=headers, json=settings)
+    assert updated.status_code == 200
+    expected = {**settings, "approval_threshold": None, "approval_currency": "INR"}
+    assert updated.json() == expected
+    assert client.get(f"{endpoint}/settings", headers=headers).json() == expected
     with Session(database) as db:
         user = db.scalar(select(User).where(User.email == address))
         assert user is not None

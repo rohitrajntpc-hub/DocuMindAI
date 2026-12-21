@@ -1,7 +1,8 @@
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, Text, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -28,6 +29,8 @@ class Organization(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     name: Mapped[str] = mapped_column(String(120))
+    approval_threshold: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    approval_currency: Mapped[str] = mapped_column(String(3), default="INR", server_default="INR")
     validation_locale: Mapped[str] = mapped_column(String(8), default="IN", server_default="IN")
     external_ai_enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false"

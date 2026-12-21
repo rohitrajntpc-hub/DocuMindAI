@@ -1,6 +1,12 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 
-type Policy = { name: string; external_ai_enabled: boolean; validation_locale: "IN" | "US" };
+type Policy = {
+  name: string;
+  external_ai_enabled: boolean;
+  validation_locale: "IN" | "US";
+  approval_threshold?: string | null;
+  approval_currency?: string;
+};
 type Member = { email: string; role: string };
 type Notice = { id: string; action: string; created_at: string; read_at: string | null };
 
@@ -180,6 +186,35 @@ export function Settings({
                   Allow extracted page text to be sent to the configured Gemini provider.
                 </span>
               </label>
+              <label>
+                Invoice approval threshold
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  pattern="[0-9]{1,16}([.][0-9]{1,2})?"
+                  value={policy.approval_threshold ?? ""}
+                  onChange={(event) =>
+                    setPolicy({ ...policy, approval_threshold: event.currentTarget.value || null })
+                  }
+                />
+              </label>
+              {policy.approval_threshold != null && (
+                <label>
+                  Threshold currency
+                  <input
+                    pattern="[A-Z]{3}"
+                    maxLength={3}
+                    required
+                    value={policy.approval_currency ?? "INR"}
+                    onChange={(event) =>
+                      setPolicy({
+                        ...policy,
+                        approval_currency: event.currentTarget.value.toUpperCase(),
+                      })
+                    }
+                  />
+                </label>
+              )}
               <button>Save settings</button>
             </form>
           </section>

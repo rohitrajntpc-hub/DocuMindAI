@@ -3,7 +3,13 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 type Evidence = { page: number; snippet: string; confidence: number };
 type Field = { value?: string; evidence?: Evidence };
 type History = { actor_id: string; action: string; message: string | null; created_at: string };
-type Result = { status: string; fields: Record<string, Field | null>; history: History[] };
+type Result = {
+  status: string;
+  fields: Record<string, Field | null>;
+  history: History[];
+  requires_accountant_submission?: boolean;
+  requires_finance_approval?: boolean;
+};
 type Issue = { code: string; field: string; reason: string; severity: string };
 type Findings = {
   issues: Issue[];
@@ -16,12 +22,14 @@ export function Review({
   token,
   canEdit,
   canApprove,
+  actorRole,
   updated,
 }: {
   documentPath: string;
   token: string;
   canEdit: boolean;
   canApprove: boolean;
+  actorRole: string;
   updated: () => void;
 }) {
   const [result, setResult] = useState<Result>();
@@ -104,6 +112,9 @@ export function Review({
   }
 
   const editable = canEdit && (result?.status === "needs_review" || result?.status === "confirmed");
+  const canSubmit = !result?.requires_accountant_submission || actorRole === "accountant";
+  const canFinalize =
+    canApprove && (!result?.requires_finance_approval || actorRole === "finance_manager");
   return (
     <section aria-label="Document review">
       <h3>Review</h3>
@@ -143,6 +154,12 @@ export function Review({
       {result && (
         <>
           <p>Status · {result.status.replaceAll("_", " ")}</p>
+          {result.status === "needs_review" && !canSubmit && (
+            <p>An Accountant must submit this invoice.</p>
+          )}
+          {result.status === "confirmed" && result.requires_finance_approval && (
+            <p>Finance Manager approval required.</p>
+          )}
           <form onSubmit={save}>
             {Object.entries(result.fields)
               .filter(([key]) => key !== "line_items")
@@ -188,7 +205,7 @@ export function Review({
                     Comment
                   </button>
                 )}
-                {editable && result.status === "needs_review" && (
+                {editable && canSubmit && result.status === "needs_review" && (
                   <button
                     key="confirm"
                     disabled={working || !!Object.keys(changes).length}
@@ -197,7 +214,7 @@ export function Review({
                     Confirm
                   </button>
                 )}
-                {canApprove && result.status === "confirmed" && (
+                {canFinalize && result.status === "confirmed" && (
                   <button
                     key="approve"
                     disabled={working}

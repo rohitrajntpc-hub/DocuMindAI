@@ -73,4 +73,3 @@ def test_refused_recipient_is_redacted_and_does_not_block_next_notification(
         )
     assert sent[refused] is None
     assert sent[accepted] is not None
-

@@ -6,7 +6,8 @@ from uuid import UUID
 
 import pymupdf
 from fastapi import APIRouter, Depends, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.orm import aliased
 
 from app.documents.models import Document, DocumentVersion
 from app.identity.api import Db, require_permission
@@ -30,6 +31,13 @@ def invoice_report(
     db: Db,
     reader: Reporter,
 ) -> Response:
+    candidate = aliased(DocumentVersion)
+    latest = (
+        select(func.max(candidate.number))
+        .where(candidate.document_id == Document.id, candidate.organization_id == organization_id)
+        .correlate(Document)
+        .scalar_subquery()
+    )
     query = (
         select(
             Document.title,
@@ -45,9 +53,9 @@ def invoice_report(
             DocumentVersion.organization_id == organization_id,
             Document.organization_id == organization_id,
             Document.deleted_at.is_(None),
+            DocumentVersion.number == latest,
         )
-        .order_by(Document.id, DocumentVersion.number.desc())
-        .distinct(Document.id)
+        .order_by(Document.id)
         .limit(1000)
     )
     rows = db.execute(query).all()

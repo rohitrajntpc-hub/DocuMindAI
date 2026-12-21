@@ -65,6 +65,7 @@ def test_report_formats_settings_and_notifications(
                 currency="USD",
             )
         )
+        doc_id, creator_id = doc.id, user.id
         notify(db, doc, "approved")
         db.commit()
     csv_result = client.get(f"{endpoint}/reports/invoices/csv", headers=headers)
@@ -77,3 +78,21 @@ def test_report_formats_settings_and_notifications(
     assert len(notices) == 1 and notices[0]["read_at"] is None
     response = client.post(f"/notifications/{notices[0]['id']}/read", headers=headers)
     assert response.status_code == 200 and response.json()["read_at"] is not None
+    with Session(database) as db:
+        db.add(
+            DocumentVersion(
+                organization_id=organization,
+                document_id=doc_id,
+                number=2,
+                original_name="new-version.pdf",
+                mime_type="application/pdf",
+                size=12,
+                content_sha256="b" * 64,
+                storage_key=uuid4().hex,
+                created_by=creator_id,
+            )
+        )
+        db.commit()
+    new_report = client.get(f"{endpoint}/reports/invoices/csv", headers=headers)
+    assert new_report.status_code == 200
+    assert "25.10" not in new_report.text

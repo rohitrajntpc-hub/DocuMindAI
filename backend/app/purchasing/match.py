@@ -45,6 +45,18 @@ def discrepancies(db: Session, organization_id: UUID, fields: InvoiceFields) -> 
         errors.append(
             "The order has multiple items with the same description; verify the line mapping."
         )
+    received_quantities = dict(
+        db.execute(
+            select(GoodsReceipt.order_item_id, func.sum(GoodsReceipt.quantity))
+            .where(
+                GoodsReceipt.organization_id == organization_id,
+                GoodsReceipt.order_item_id.in_([item.id for item in po_items]),
+            )
+            .group_by(GoodsReceipt.order_item_id)
+        )
+        .tuples()
+        .all()
+    )
     invoiced_quantities: dict[UUID, Decimal] = {}
     if not fields.line_items:
         errors.append("Invoice line items are missing.")
@@ -63,26 +75,20 @@ def discrepancies(db: Session, organization_id: UUID, fields: InvoiceFields) -> 
             errors.append(f"Quantity is missing or invalid for {description}.")
             continue
         invoiced_quantities[item.id] = invoiced_quantities.get(item.id, Decimal(0)) + quantity
-        accepted = db.scalar(
-            select(func.coalesce(func.sum(GoodsReceipt.quantity), 0)).where(
-                GoodsReceipt.organization_id == organization_id,
-                GoodsReceipt.order_item_id == item.id,
-            )
-        )
         if invoiced_quantities[item.id] > item.quantity:
             errors.append(f"Invoiced quantity exceeds the purchase order for {description}.")
-        if accepted is None or invoiced_quantities[item.id] > accepted:
+        if invoiced_quantities[item.id] > received_quantities.get(item.id, Decimal(0)):
             errors.append(f"Received quantity is below the invoiced amount for {description}.")
         if parse_money(value(line.unit_price)) != item.unit_price:
             errors.append(f"Unit price differs from the purchase order for {description}.")
     subtotal = Decimal(0)
     tax = Decimal(0)
     for item in po_items:
-        quantity = invoiced_quantities.get(item.id)
-        if quantity is None:
+        billed_quantity = invoiced_quantities.get(item.id)
+        if billed_quantity is None:
             continue
-        subtotal += item.unit_price * quantity
-        tax += (item.tax * quantity / item.quantity).quantize(CENTS)
+        subtotal += item.unit_price * billed_quantity
+        tax += (item.tax * billed_quantity / item.quantity).quantize(CENTS)
     if parse_money(value(fields.total)) != (subtotal + tax).quantize(CENTS):
         errors.append("Invoice total differs from the purchase order.")
     if parse_money(value(fields.tax_amount)) != tax:

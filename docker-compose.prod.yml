@@ -1,0 +1,33 @@
+services:
+  db:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  mailhog:
+    profiles: ["local-email"]
+    ports: !reset []
+  backend:
+    ports: !reset []
+    environment:
+      COOKIE_SECURE: "true"
+      POSTGRES_USER: ${BACKEND_POSTGRES_USER:?Set the non-owner backend database role}
+      POSTGRES_PASSWORD: ${BACKEND_POSTGRES_PASSWORD:?Set the backend database password}
+      SMTP_HOST: ${SMTP_HOST:?Set a production SMTP relay}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--log-config", "logging.json", "--no-access-log", "--proxy-headers", "--forwarded-allow-ips=*"]
+    restart: unless-stopped
+  frontend:
+    restart: unless-stopped
+  worker:
+    environment:
+      SMTP_HOST: ${SMTP_HOST:?Set a production SMTP relay}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    restart: unless-stopped
+  scheduler:
+    restart: unless-stopped

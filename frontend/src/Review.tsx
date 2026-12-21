@@ -8,7 +8,11 @@ type Issue = { code: string; field: string; reason: string; severity: string };
 type Findings = { issues: Issue[]; duplicates: { reason: string; confidence: string }[] };
 
 export function Review({
-  documentPath, token, canEdit, canApprove, updated,
+  documentPath,
+  token,
+  canEdit,
+  canApprove,
+  updated,
 }: {
   documentPath: string;
   token: string;
@@ -23,28 +27,40 @@ export function Review({
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
 
-  const api = useCallback(async <T,>(path: string, method = "GET", data?: object): Promise<T> => {
-    const headers = new Headers({ Authorization: `Bearer ${token}` });
-    if (data) headers.set("Content-Type", "application/json");
-    const response = await fetch(`${documentPath}${path}`, {
-      method, headers, body: data ? JSON.stringify(data) : undefined,
-    });
-    const json = await response.json();
-    if (!response.ok) throw new Error(typeof json.detail === "string" ? json.detail : "Review request failed.");
-    return json;
-  }, [documentPath, token]);
+  const api = useCallback(
+    async <T,>(path: string, method = "GET", data?: object): Promise<T> => {
+      const headers = new Headers({ Authorization: `Bearer ${token}` });
+      if (data) headers.set("Content-Type", "application/json");
+      const response = await fetch(`${documentPath}${path}`, {
+        method,
+        headers,
+        body: data ? JSON.stringify(data) : undefined,
+      });
+      const json = await response.json();
+      if (!response.ok)
+        throw new Error(typeof json.detail === "string" ? json.detail : "Review request failed.");
+      return json;
+    },
+    [documentPath, token],
+  );
 
-  const refresh = useCallback(async (active: () => boolean) => {
-    try {
-      const [review, checks] = await Promise.all([api<Result>("/review"), api<Findings>("/findings")]);
-      if (active()) {
-        setResult(review);
-        setFindings(checks);
+  const refresh = useCallback(
+    async (active: () => boolean) => {
+      try {
+        const [review, checks] = await Promise.all([
+          api<Result>("/review"),
+          api<Findings>("/findings"),
+        ]);
+        if (active()) {
+          setResult(review);
+          setFindings(checks);
+        }
+      } catch (problem) {
+        if (active()) setError(problem instanceof Error ? problem.message : "Review unavailable.");
       }
-    } catch (problem) {
-      if (active()) setError(problem instanceof Error ? problem.message : "Review unavailable.");
-    }
-  }, [api]);
+    },
+    [api],
+  );
 
   useEffect(() => {
     let active = true;
@@ -53,7 +69,9 @@ export function Review({
     setMessage("");
     setError("");
     void refresh(() => active);
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [refresh]);
 
   async function act(path: string, data?: object, method = "POST") {
@@ -75,7 +93,9 @@ export function Review({
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const fields = Object.fromEntries(Object.entries(changes).map(([name, value]) => [name, value.trim() || null]));
+    const fields = Object.fromEntries(
+      Object.entries(changes).map(([name, value]) => [name, value.trim() || null]),
+    );
     void act("/fields", { fields }, "PUT");
   }
 
@@ -85,54 +105,120 @@ export function Review({
       <h3>Review</h3>
       {error && <p role="alert">{error}</p>}
       {findings?.issues.length ? (
-        <ul>{findings.issues.map((issue, index) => <li key={`${issue.code}-${index}`}>
-          <strong>{issue.field.replaceAll("_", " ")}</strong> · {issue.reason}
-        </li>)}</ul>
+        <ul>
+          {findings.issues.map((issue, index) => (
+            <li key={`${issue.code}-${index}`}>
+              <strong>{issue.field.replaceAll("_", " ")}</strong> · {issue.reason}
+            </li>
+          ))}
+        </ul>
       ) : null}
       {findings?.duplicates.length ? (
-        <ul>{findings.duplicates.map((match, index) => <li key={index}>
-          Duplicate warning · {match.reason} ({Math.round(Number(match.confidence) * 100)}%)
-        </li>)}</ul>
+        <ul>
+          {findings.duplicates.map((match, index) => (
+            <li key={index}>
+              Duplicate warning · {match.reason} ({Math.round(Number(match.confidence) * 100)}%)
+            </li>
+          ))}
+        </ul>
       ) : null}
       {result && (
         <>
           <p>Status · {result.status.replaceAll("_", " ")}</p>
           <form onSubmit={save}>
-            {Object.entries(result.fields).filter(([key]) => key !== "line_items").map(([key, value]) => (
-              <label key={key}>{key.replaceAll("_", " ")}
-                <input readOnly={!editable} maxLength={250} value={changes[key] ?? value?.value ?? ""}
-                  onChange={(event) => {
-                    const next = event.currentTarget.value;
-                    setChanges((state) => ({ ...state, [key]: next }));
-                  }} />
-                {value?.evidence && <small>{value.evidence.snippet} · page {value.evidence.page}</small>}
-              </label>
-            ))}
-            {editable && <button disabled={working || !Object.keys(changes).length}>Save corrections</button>}
+            {Object.entries(result.fields)
+              .filter(([key]) => key !== "line_items")
+              .map(([key, value]) => (
+                <label key={key}>
+                  {key.replaceAll("_", " ")}
+                  <input
+                    readOnly={!editable}
+                    maxLength={250}
+                    value={changes[key] ?? value?.value ?? ""}
+                    onChange={(event) => {
+                      const next = event.currentTarget.value;
+                      setChanges((state) => ({ ...state, [key]: next }));
+                    }}
+                  />
+                  {value?.evidence && (
+                    <small>
+                      {value.evidence.snippet} · page {value.evidence.page}
+                    </small>
+                  )}
+                </label>
+              ))}
+            {editable && (
+              <button disabled={working || !Object.keys(changes).length}>Save corrections</button>
+            )}
           </form>
           {(canEdit || canApprove) && (
             <>
-              <label>Comment or decision reason
-                <textarea value={message} maxLength={2000} onChange={(event) => setMessage(event.currentTarget.value)} />
+              <label>
+                Comment or decision reason
+                <textarea
+                  value={message}
+                  maxLength={2000}
+                  onChange={(event) => setMessage(event.currentTarget.value)}
+                />
               </label>
               <nav aria-label="Review actions">
-                {canEdit && <button disabled={working || !message.trim()} onClick={() => act("/comments", { message })}>Comment</button>}
-                {editable && result.status === "needs_review" && <button disabled={working || !!Object.keys(changes).length} onClick={() => act("/confirm")}>Confirm</button>}
-                {canApprove && result.status === "confirmed" && <button disabled={working} onClick={() => act("/decision", { action: "approve", message: message.trim() || null })}>Approve</button>}
-                {canApprove && ["needs_review", "confirmed", "failed"].includes(result.status) &&
-                  <button disabled={working || !message.trim()} onClick={() => act("/decision", { action: "reject", message })}>Reject</button>}
-                {canEdit && !["queued", "processing", "approved"].includes(result.status) &&
-                  <button disabled={working} onClick={() => act("/reprocess")}>Reprocess</button>}
+                {canEdit && (
+                  <button
+                    disabled={working || !message.trim()}
+                    onClick={() => act("/comments", { message })}
+                  >
+                    Comment
+                  </button>
+                )}
+                {editable && result.status === "needs_review" && (
+                  <button
+                    key="confirm"
+                    disabled={working || !!Object.keys(changes).length}
+                    onClick={() => act("/confirm")}
+                  >
+                    Confirm
+                  </button>
+                )}
+                {canApprove && result.status === "confirmed" && (
+                  <button
+                    key="approve"
+                    disabled={working}
+                    onClick={() =>
+                      act("/decision", { action: "approve", message: message.trim() || null })
+                    }
+                  >
+                    Approve
+                  </button>
+                )}
+                {canApprove && ["needs_review", "confirmed", "failed"].includes(result.status) && (
+                  <button
+                    disabled={working || !message.trim()}
+                    onClick={() => act("/decision", { action: "reject", message })}
+                  >
+                    Reject
+                  </button>
+                )}
+                {canEdit && !["queued", "processing", "approved"].includes(result.status) && (
+                  <button disabled={working} onClick={() => act("/reprocess")}>
+                    Reprocess
+                  </button>
+                )}
               </nav>
             </>
           )}
-          {result.history.length > 0 && <>
-            <h4>Review history</h4>
-            <ul>{result.history.map((entry, index) => <li key={index}>
-              {entry.action} · {new Date(entry.created_at).toLocaleString()}
-              {entry.message && <> · {entry.message}</>}
-            </li>)}</ul>
-          </>}
+          {result.history.length > 0 && (
+            <>
+              <h4>Review history</h4>
+              <ul>
+                {result.history.map((entry, index) => (
+                  <li key={index}>
+                    {entry.action} · {new Date(entry.created_at).toLocaleString()}
+                    {entry.message && <> · {entry.message}</>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </>
       )}
     </section>

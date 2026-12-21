@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import { Documents, type Organization } from "./Documents";
 import "./style.css";
 
-
 type User = { email: string; organizations: Organization[] };
 
 async function request<T>(path: string, body?: object, token?: string): Promise<T> {
@@ -17,7 +16,9 @@ async function request<T>(path: string, body?: object, token?: string): Promise<
   });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new Error(typeof data.detail === "string" ? data.detail : "Check the form and try again.");
+    throw new Error(
+      typeof data.detail === "string" ? data.detail : "Check the form and try again.",
+    );
   }
   return response.status === 204 ? (undefined as T) : response.json();
 }
@@ -35,7 +36,7 @@ function initialEmailToken() {
   return token;
 }
 
-function App() {
+export function App() {
   const [emailToken] = useState(initialEmailToken);
   const [user, setUser] = useState<User>();
   const [accessToken, setAccessToken] = useState("");
@@ -50,21 +51,44 @@ function App() {
     if (!onHome) return;
     let current = true;
     request<{ access_token: string }>("/auth/refresh", {})
-      .then(async (session) => ({ profile: await request<User>("/auth/me", undefined, session.access_token), token: session.access_token }))
-      .then(({ profile, token }) => { if (current) { setUser(profile); setAccessToken(token); } })
+      .then(async (session) => ({
+        profile: await request<User>("/auth/me", undefined, session.access_token),
+        token: session.access_token,
+      }))
+      .then(({ profile, token }) => {
+        if (current) {
+          setUser(profile);
+          setAccessToken(token);
+        }
+      })
       .catch(() => {});
-    return () => { current = false; };
+    return () => {
+      current = false;
+    };
   }, [onHome]);
 
   useEffect(() => {
     if (!user) return;
     let current = true;
-    const timer = window.setInterval(() => {
-      request<{ access_token: string }>("/auth/refresh", {})
-        .then((session) => { if (current) setAccessToken(session.access_token); })
-        .catch(() => { if (current) { setUser(undefined); setAccessToken(""); } });
-    }, 8 * 60 * 1000);
-    return () => { current = false; window.clearInterval(timer); };
+    const timer = window.setInterval(
+      () => {
+        request<{ access_token: string }>("/auth/refresh", {})
+          .then((session) => {
+            if (current) setAccessToken(session.access_token);
+          })
+          .catch(() => {
+            if (current) {
+              setUser(undefined);
+              setAccessToken("");
+            }
+          });
+      },
+      8 * 60 * 1000,
+    );
+    return () => {
+      current = false;
+      window.clearInterval(timer);
+    };
   }, [user]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -78,7 +102,11 @@ function App() {
 
     try {
       if (path === "/register") {
-        await request("/auth/register", { email, password, organization: form.get("organization") });
+        await request("/auth/register", {
+          email,
+          password,
+          organization: form.get("organization"),
+        });
         setMessage("Check your inbox for a verification link.");
       } else if (path === "/forgot-password") {
         await request("/auth/forgot-password", { email });
@@ -114,7 +142,10 @@ function App() {
   if (user) {
     return (
       <>
-        <header><a href="/">DocuMind AI</a><button onClick={signOut}>Sign out</button></header>
+        <header>
+          <a href="/">DocuMind AI</a>
+          <button onClick={signOut}>Sign out</button>
+        </header>
         <main>
           <h1>Document workspace</h1>
           <p>{user.email}</p>
@@ -129,18 +160,39 @@ function App() {
   const showPassword = path !== "/forgot-password" && path !== "/verify-email";
   return (
     <>
-      <header><a href="/">DocuMind AI</a></header>
+      <header>
+        <a href="/">DocuMind AI</a>
+      </header>
       <main className="auth-page">
         <h1>{title}</h1>
         {isEmailLink && !emailToken ? (
           <p role="alert">Open the link from your email to continue.</p>
         ) : (
           <form onSubmit={submit}>
-            {!isEmailLink && <label>Email<input name="email" type="email" autoComplete="email" required /></label>}
-            {path === "/register" && <label>Organization<input name="organization" maxLength={120} required /></label>}
+            {!isEmailLink && (
+              <label>
+                Email
+                <input name="email" type="email" autoComplete="email" required />
+              </label>
+            )}
+            {path === "/register" && (
+              <label>
+                Organization
+                <input name="organization" maxLength={120} required />
+              </label>
+            )}
             {showPassword && (
-              <label>Password<input type="password" name="password" required maxLength={128}
-                minLength={onHome ? undefined : 12} autoComplete={onHome ? "current-password" : "new-password"} /></label>
+              <label>
+                Password
+                <input
+                  type="password"
+                  name="password"
+                  required
+                  maxLength={128}
+                  minLength={onHome ? undefined : 12}
+                  autoComplete={onHome ? "current-password" : "new-password"}
+                />
+              </label>
             )}
             <button disabled={busy || Boolean(message)}>{busy ? "Working…" : title}</button>
           </form>
@@ -148,7 +200,14 @@ function App() {
         {message && <p role="status">{message}</p>}
         {error && <p role="alert">{error}</p>}
         <nav aria-label="Account">
-          {onHome ? <><a href="/register">Create an account</a><a href="/forgot-password">Forgot password?</a></> : <a href="/">Sign in</a>}
+          {onHome ? (
+            <>
+              <a href="/register">Create an account</a>
+              <a href="/forgot-password">Forgot password?</a>
+            </>
+          ) : (
+            <a href="/">Sign in</a>
+          )}
         </nav>
       </main>
     </>

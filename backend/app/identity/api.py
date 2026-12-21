@@ -207,6 +207,7 @@ def require_permission(permission: str) -> Callable[..., User]:
             raise HTTPException(403, "Permission denied")
         if db.get(Organization, organization_id) is None:
             raise HTTPException(404, "Organization not found")
+        repository.scope_tenant(db, organization_id)
         return user
 
     return check

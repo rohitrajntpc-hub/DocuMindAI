@@ -1,13 +1,20 @@
-from fastapi import FastAPI, Request
+import logging
+from collections.abc import Awaitable, Callable
+
+from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from redis.exceptions import RedisError
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.documents.api import router as documents_router
 from app.documents.limits import DocumentUploadLimit
 from app.documents.storage import UploadError
 from app.extraction.api import router as extraction_router
-from app.identity.api import router
+from app.identity.api import redis_client, router
+from app.identity.repository import engine
 from app.identity.service import AuthError, MembershipError
 from app.metrics.api import router as metrics_router
 from app.purchasing.api import router as purchasing_router
@@ -65,3 +72,29 @@ async def validation_error(request: Request, exc: RequestValidationError) -> JSO
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.middleware("http")
+async def request_log(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    response = await call_next(request)
+    route = request.scope.get("route")
+    template = getattr(route, "path", "[unmatched]")
+    if template not in {"/health", "/ready"}:
+        logging.getLogger("documind.requests").info(
+            "request",
+            extra={"method": request.method, "route": template, "status": response.status_code},
+        )
+    return response
+
+
+@app.get("/ready")
+def readiness() -> JSONResponse:
+    try:
+        with engine().connect() as connection:
+            connection.execute(text("SELECT 1"))
+        redis_client(Settings().redis_url).ping()
+    except (SQLAlchemyError, RedisError):
+        return JSONResponse({"status": "unavailable"}, status_code=503)
+    return JSONResponse({"status": "ok"})

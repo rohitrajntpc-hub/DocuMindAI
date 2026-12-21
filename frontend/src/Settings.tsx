@@ -5,8 +5,16 @@ type Member = { email: string; role: string };
 type Notice = { id: string; action: string; created_at: string; read_at: string | null };
 
 export function Settings({
-  organization, token, canAdminister, canReport,
-}: { organization: string; token: string; canAdminister: boolean; canReport: boolean }) {
+  organization,
+  token,
+  canAdminister,
+  canReport,
+}: {
+  organization: string;
+  token: string;
+  canAdminister: boolean;
+  canReport: boolean;
+}) {
   const [policy, setPolicy] = useState<Policy>();
   const [members, setMembers] = useState<Member[]>([]);
   const [notifications, setNotifications] = useState<Notice[]>([]);
@@ -14,26 +22,37 @@ export function Settings({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  const send = useCallback(async (path: string, body?: object, method = "PUT") => {
-    const headers = new Headers({ Authorization: `Bearer ${token}` });
-    if (body) headers.set("Content-Type", "application/json");
-    const response = await fetch(`/api${path}`, {
-      method: body ? method : "GET", headers, body: body ? JSON.stringify(body) : undefined,
-    });
-    if (!response.ok) {
-      const result = await response.json().catch(() => ({}));
-      throw new Error(typeof result.detail === "string" ? result.detail : "Request failed.");
-    }
-    return response;
-  }, [token]);
+  const send = useCallback(
+    async (path: string, body?: object, method = "PUT") => {
+      const headers = new Headers({ Authorization: `Bearer ${token}` });
+      if (body) headers.set("Content-Type", "application/json");
+      const response = await fetch(`/api${path}`, {
+        method: body ? method : "GET",
+        headers,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(typeof result.detail === "string" ? result.detail : "Request failed.");
+      }
+      return response;
+    },
+    [token],
+  );
 
   const org = `/organizations/${organization}`;
   const refresh = useCallback(async () => {
-    const [preferences, notices] = await Promise.all([send("/auth/preferences"), send("/notifications")]);
+    const [preferences, notices] = await Promise.all([
+      send("/auth/preferences"),
+      send("/notifications"),
+    ]);
     setEmailAlerts((await preferences.json()).email_notifications);
     setNotifications(await notices.json());
     if (canAdminister) {
-      const [settings, users] = await Promise.all([send(`${org}/settings`), send(`${org}/members`)]);
+      const [settings, users] = await Promise.all([
+        send(`${org}/settings`),
+        send(`${org}/members`),
+      ]);
       setPolicy(await settings.json());
       setMembers(await users.json());
     }
@@ -80,14 +99,32 @@ export function Settings({
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}
       <h2>Notifications</h2>
-      <label><span><input type="checkbox" checked={emailAlerts}
-        onChange={(event) => update("/auth/preferences", { email_notifications: event.currentTarget.checked })} />
-        Email me when a document I uploaded is approved or rejected.</span></label>
-      {notifications.length > 0 && <ul>{notifications.map((notice) => (
-        <li key={notice.id}>Document {notice.action} · {new Date(notice.created_at).toLocaleString()}
-          {!notice.read_at && <button onClick={() => update(`/notifications/${notice.id}/read`, {}, "POST")}>Mark read</button>}
-        </li>
-      ))}</ul>}
+      <label>
+        <span>
+          <input
+            type="checkbox"
+            checked={emailAlerts}
+            onChange={(event) =>
+              update("/auth/preferences", { email_notifications: event.currentTarget.checked })
+            }
+          />
+          Email me when a document I uploaded is approved or rejected.
+        </span>
+      </label>
+      {notifications.length > 0 && (
+        <ul>
+          {notifications.map((notice) => (
+            <li key={notice.id}>
+              Document {notice.action} · {new Date(notice.created_at).toLocaleString()}
+              {!notice.read_at && (
+                <button onClick={() => update(`/notifications/${notice.id}/read`, {}, "POST")}>
+                  Mark read
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {canReport && (
         <>
           <h2>Invoice reports</h2>
@@ -101,28 +138,74 @@ export function Settings({
         <div className="document-layout">
           <section>
             <h2>Organization settings</h2>
-            <form onSubmit={(event) => { event.preventDefault(); void update(`${org}/settings`, policy); }}>
-              <label>Name<input value={policy.name} maxLength={120} required
-                onChange={(event) => setPolicy({ ...policy, name: event.currentTarget.value })} /></label>
-              <label>Invoice date locale<select value={policy.validation_locale}
-                onChange={(event) => setPolicy({ ...policy, validation_locale: event.currentTarget.value as Policy["validation_locale"] })}>
-                <option value="IN">India</option><option value="US">United States</option>
-              </select></label>
-              <label><span><input type="checkbox" checked={policy.external_ai_enabled}
-                onChange={(event) => setPolicy({ ...policy, external_ai_enabled: event.currentTarget.checked })} />
-                Allow extracted page text to be sent to the configured Gemini provider.</span></label>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void update(`${org}/settings`, policy);
+              }}
+            >
+              <label>
+                Name
+                <input
+                  value={policy.name}
+                  maxLength={120}
+                  required
+                  onChange={(event) => setPolicy({ ...policy, name: event.currentTarget.value })}
+                />
+              </label>
+              <label>
+                Invoice date locale
+                <select
+                  value={policy.validation_locale}
+                  onChange={(event) =>
+                    setPolicy({
+                      ...policy,
+                      validation_locale: event.currentTarget.value as Policy["validation_locale"],
+                    })
+                  }
+                >
+                  <option value="IN">India</option>
+                  <option value="US">United States</option>
+                </select>
+              </label>
+              <label>
+                <span>
+                  <input
+                    type="checkbox"
+                    checked={policy.external_ai_enabled}
+                    onChange={(event) =>
+                      setPolicy({ ...policy, external_ai_enabled: event.currentTarget.checked })
+                    }
+                  />
+                  Allow extracted page text to be sent to the configured Gemini provider.
+                </span>
+              </label>
               <button>Save settings</button>
             </form>
           </section>
           <section>
             <h2>Organization members</h2>
-            <ul>{members.map((member) => <li key={member.email}>{member.email} · {member.role.replaceAll("_", " ")}</li>)}</ul>
+            <ul>
+              {members.map((member) => (
+                <li key={member.email}>
+                  {member.email} · {member.role.replaceAll("_", " ")}
+                </li>
+              ))}
+            </ul>
             <form onSubmit={addMember}>
-              <label>Verified account email<input name="email" type="email" required /></label>
-              <label>Role<select name="role">
-                <option value="viewer">Viewer</option><option value="accountant">Accountant</option>
-                <option value="finance_manager">Finance manager</option><option value="org_admin">Organization administrator</option>
-              </select></label>
+              <label>
+                Verified account email
+                <input name="email" type="email" required />
+              </label>
+              <label>
+                Role
+                <select name="role">
+                  <option value="viewer">Viewer</option>
+                  <option value="accountant">Accountant</option>
+                  <option value="finance_manager">Finance manager</option>
+                  <option value="org_admin">Organization administrator</option>
+                </select>
+              </label>
               <button>Save membership</button>
             </form>
           </section>

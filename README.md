@@ -98,3 +98,19 @@ Organization administrators and finance managers can add vendors, create purchas
 ## Reports and settings
 
 The Settings view includes CSV and PDF exports, organization membership, invoice date locale, external AI consent, and personal notification preferences. Approval and rejection create in-app notifications. Email alerts are opt-in.
+
+## Release verification
+
+```powershell
+Set-Location D:\DocuMindAI
+docker compose up -d --build --wait
+Invoke-RestMethod http://127.0.0.1:8000/health
+Invoke-RestMethod http://127.0.0.1:8000/ready
+docker compose exec -T backend pytest tests/auth -x -q
+docker compose exec -T worker coverage run --source app --branch -m pytest -q
+docker compose exec -T worker coverage report
+```
+
+The web app is available on port 5173 and MailHog on port 8025. The repository includes API and deployment notes, the CI workflow, synthetic samples, and a demo video script. The frontend suite lives in the frontend directory. See docs/DEFERRED.md for remaining scope and validation.
+
+Final local checks passed with 29 backend tests and 80% combined statement and branch coverage. The final auth suite had 10 passing tests, Vitest had two, and the isolated Chromium workflow passed registration, verification, upload, review and approval. Ruff, mypy, ESLint, Prettier, and the production frontend build passed.

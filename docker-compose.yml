@@ -39,7 +39,7 @@ services:
       SMTP_PORT: 1025
     volumes:
       - document-files:/app/storage
-    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --log-config logging.json --no-access-log"]
     depends_on:
       db:
         condition: service_healthy
@@ -48,7 +48,7 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8000/health', timeout=2)"]
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8000/ready', timeout=2)"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -63,6 +63,8 @@ services:
       POSTGRES_HOST: db
       POSTGRES_PORT: 5432
       REDIS_URL: redis://redis:6379/0
+      SMTP_HOST: mailhog
+      SMTP_PORT: 1025
     volumes:
       - document-files:/app/storage:ro
     depends_on:

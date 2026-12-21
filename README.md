@@ -1,6 +1,6 @@
 # DocuMind AI
 
-DocuMind AI is a document processing application under development. The foundation includes React, FastAPI, PostgreSQL, Redis, local email capture, and Alembic migrations. See docs/DEFERRED.md for milestone status.
+DocuMind AI is a document processing application under development. The foundation includes React, FastAPI, PostgreSQL, Redis, local email capture, and Alembic migrations. See [completion status](docs/COMPLETION_STATUS.md) for audited milestone coverage and [deferred scope](docs/DEFERRED.md) for remaining work.
 
 ## Windows development
 
@@ -76,7 +76,7 @@ M2 verification on the Python 3.12 container passed Ruff, mypy, and the 13-test 
 
 Compose starts a Celery worker and scheduler alongside PostgreSQL and Redis. A successful upload queues a database-backed job. PyMuPDF reads digital PDFs and the worker falls back to local Tesseract OCR for scanned pages and images. The document workspace shows progress and extracted fields with page evidence. Extraction places documents in human review.
 
-The local rule-based provider is the default. To enable Gemini, configure GEMINI_API_KEY and GEMINI_MODEL and then explicitly enable external AI in that organization through the data-policy API. Before sending text, the worker removes email addresses and recognized account-number lines. It verifies evidence against the original local text and falls back to local extraction if the provider fails. [Gemini structured output documentation](https://ai.google.dev/gemini-api/docs/structured-output)
+The local rule-based provider is the default. It preserves row evidence for clearly labeled four-column invoice tables. The worker checks invoices with a PO reference against tenant purchasing and receipt data, and stores discrepancies as review warnings. To enable Gemini, configure GEMINI_API_KEY and GEMINI_MODEL and then explicitly enable external AI in that organization through the data-policy API. Before sending text, the worker removes email addresses and recognized account-number lines. It verifies evidence against the original local text and falls back to local extraction if the provider fails. [Gemini structured output documentation](https://ai.google.dev/gemini-api/docs/structured-output)
 
 ```powershell
 docker compose exec -T worker pytest tests/extraction -x -q
@@ -104,6 +104,10 @@ docker compose exec -T backend python -m scripts.seed_demo --demo --fixtures /tm
 
 Organization administrators and finance managers can add vendors, create purchase orders, and record goods receipts. Receipt CSV imports require item_id, reference, received_on, and quantity. The CSV file limit is 128 KB. The API bounds the multipart body before parsing and allows room for multipart headers. The purchase-order API returns up to 50 orders per page. Open a document and run the match to compare its extracted or reviewed fields against the order and received quantities.
 
+
+## Approval Center and invoices
+
+The Approval Center lists confirmed documents and opens the existing review controls for authorized approvers. The Invoices view shows paginated, tenant-scoped records from active document versions and opens the source document for review. Migration 0010 backfills normalized fields and Decimal line items from existing extraction and review data.
 ## Reports and settings
 
 The Settings view includes CSV and PDF exports, organization membership, invoice date locale, external AI consent, and personal notification preferences. Approval and rejection create in-app notifications. Email alerts are opt-in.

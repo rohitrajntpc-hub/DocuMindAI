@@ -1,15 +1,15 @@
 # Delivery status
 
-M0 through M9 have local implementations covering Docker startup, account and organization access, document upload and versioning, OCR and extraction, financial checks, human review, analytics, purchasing, and reporting. Each milestone has a Git commit. Tests use isolated PostgreSQL schemas. The browser workflow uses a separate QA Compose stack.
+M0–M9 have implementations in this checkout. [Completion status](COMPLETION_STATUS.md) records the original scope, executed tests, remaining gaps and priority. [Known issues](KNOWN_ISSUES.md) tracks verified defects and operational findings.
 
-## Remaining scope
+## Remaining scope and reasons
 
-- Validate live Gemini responses with an API key and an authorized test organization. CI uses local or mocked extraction.
-- Test the production Compose configuration with a real non-owner PostgreSQL role, TLS, an authenticated SMTP relay, backups, and representative workloads. Local tests exercise the RLS policies with a temporary non-owner role.
-- The browser uses React, Vite, Recharts, CSS, and native forms. Tailwind, React Router, TanStack Query, React Hook Form, and Zod from the original stack were not adopted.
-- Extraction stores typed fields, evidence, and line items as JSON. Separate normalized extracted-field and invoice-line-item tables, and local line-item extraction for arbitrary layouts, remain pending.
-- Image preparation uses Pillow and Tesseract. OpenCV preprocessing and full production ClamAV integration and verification remain pending. The ClamAV hook accepts an explicitly configured daemon.
-- Purchasing compares reviewed invoice fields against order items and receipts on demand. Multi-level configurable approval workflows and automated PO matching during worker execution remain pending.
-- The local stack stores files on disk. S3 and MinIO adapters remain future work. V2 work is listed in ROADMAP.md.
-
-- Local Compose now provisions a non-owner API login for PostgreSQL tenant policies. Background workers still use the owner for cross-tenant job scheduling and delivery. Separating worker runtime grants from database ownership remains open.
+- **MVP data normalization.** The new tables backfill old versions and record future writes. Compatibility JSON remains in extraction and review. Switch the remaining readers only after reconciling representative historical records.
+- **MVP extraction and risk.** The worker records deterministic PO discrepancies and leaves decisions to humans. A separate risk model or rules stage, stage-specific timeout recovery, arbitrary-layout extraction, OpenCV and full bounding-box coverage remain unfinished. Clear headed local tables and provider fixtures cover a smaller supported input set.
+- **MVP approvals and audit coverage.** The Approval Center uses the current single-stage review workflow. Multi-stage configurable routing, comprehensive line-item/evidence editing and an exhaustive audit matrix require additional workflow configuration and UI work.
+- **Navigation and frontend stack.** Dashboard, upload, document details, review and some administration functions are embedded or shared. Dark mode and the specified Tailwind, React Router, TanStack Query, React Hook Form and Zod stack are absent. A migration of these surfaces needs compatibility tests for the current forms and URLs.
+- **V1 purchasing and notification durability.** Receipt quantities are matched per invoice. Cross-invoice consumption needs an allocation policy and concurrency control at approval. Approval email delivery was verified in MailHog. SMTP refusal retry state and production relay behavior need durable scheduling and verification.
+- **Gemini and scanner integration.** The audit used synthetic content and a mocked Gemini HTTP response. Credentialed Gemini and live ClamAV checks require provisioned services and an authorized test environment. Local mode remains the default.
+- **Deployment and CI.** Production TLS, authenticated SMTP, backup/restore, representative load and hosted Actions were not run. No Git remote was configured in this checkout. The audit validated production Compose syntax and ran local/QA services. Real deployment validation requires a target environment and credentials.
+- **Database roles and credentials.** The local API uses a restricted login. The worker and migration runner still share the database owner. Worker grants and historic database-password rotation require a coordinated rollout with running clients.
+- **Demo data and V2.** The explicit CLI generated PDF and PNG fixtures. Optional demo-account database insertion was not run during this audit. Storage uses a local filesystem backend. V2 features remain in [ROADMAP.md](ROADMAP.md).

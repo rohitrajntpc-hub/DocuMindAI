@@ -1,158 +1,188 @@
-# Completion status and QA audit
+# Completion status
 
-Baseline commit `7249302`. The audit compares the original attached brief, M0–M9 and the previous `docs/DEFERRED.md`. Evidence refers to this audit unless noted. Tests use isolated schemas, synthetic documents and a separate QA stack. They are functional checks of this checkout.
+Audited from `de05463` against the original attached DocuMind AI brief. This checklist reflects the changes and tests from this audit. All reference data in the component tests is synthetic.
 
 ## Completion estimate
 
-Each feature row in the milestone matrix carries equal weight. DONE scores 1, PARTIAL scores 0.5 and MISSING or FAKE scores 0. Untested DONE counts as implemented but is shown separately from fully tested scope. Page, table and role rows corroborate the matrix without double counting. V2 is excluded.
+Each milestone feature row carries equal weight. DONE (tested) and DONE (untested) score 1, PARTIAL scores 0.5, and MISSING and FAKE score 0. Inventory and security rows provide evidence and do not add a second score. V2 runtime features are excluded. Percentages are scope estimates rather than deployment readiness.
 
-- **MVP (M0–M6)** 72.7% (24/33 points), 15/33 fully tested.
-- **V1 cumulative (M0–M8)** 72.4% (27.5/38 points), 16/38 fully tested.
-- **Overall (M0–M9)** 73.3% (33/45 points), 18/45 fully tested.
+- **MVP (M0–M6) 77.1%** (27/35 points, 20/35 fully tested).
+- **V1 cumulative (M0–M8) 78.8%** (31.5/40 points, 24/40 fully tested).
+- **Overall (M0–M9) 79.2%** (38/48 points, 27/48 fully tested).
 
-**Status definitions.** DONE (tested) requires executable or direct runtime evidence for the stated scope. DONE (untested) indicates implementation or documentation without an exercised runtime path. PARTIAL identifies gaps in the requested implementation or verification. MISSING indicates absence of the requested feature. FAKE identifies runtime behavior presented as live but actually hardcoded or mocked. No FAKE items were identified in the inspected runtime features. Test doubles and synthetic fixtures are explicitly identified.
+## M0–M9 feature checklist
 
-## Milestone checklist
+| Feature | Milestone | Status | Test coverage | Notes |
+|---|---|---|---|---|
+| Contributor guide, env template and architecture diagrams | M0 | DONE (tested) | File inventory and Compose config smoke | Mermaid diagrams present. Docs reviewed. |
+| Containerized foundation, health and Alembic | M0 | DONE (tested) | QA startup, health and readiness, PostgreSQL migrations | Cached local Compose and isolated QA stack. |
+| Ruff, mypy, pre-commit, repository and ignore rules | M0 | PARTIAL | Ruff and mypy executed | Hooks configured. A standalone pre-commit run was not executed. |
+| Windows host venv and Node workflow | M0 | PARTIAL | Windows npm commands and isolated Python tooling | Fresh backend/.venv standalone server setup was not rerun. |
+| Registration, sign-in/out, email verification and reset | M1 | DONE (tested) | tests/auth/test_identity.py and Playwright | MailHog verification in browser. Password reset fixtures capture the token. |
+| Password hashing, short access token, rotating httpOnly refresh, revocation | M1 | DONE (tested) | tests/auth/test_identity.py | Expired and invalid-signature tokens reject. Reuse revokes the session. |
+| Five roles, permission dependencies and organization membership | M1 | DONE (tested) | tests/auth, tests/audit | Finance Manager and Accountant tested on representative permitted and denied routes. |
+| API tenant isolation and RLS deployment | M1 | PARTIAL | tests/auth/test_tenant_rls.py, tests/deployment, tests/audit | Local Compose API is a restricted login. Cross-tenant workers still use the owner and not every tenant table has RLS. |
+| Rate limiting, CORS allowlist and cookie origin checks | M1 | DONE (tested) | tests/auth/test_identity.py | Redis-backed limiter and rejected cross-origin cookie request tested. |
+| Append-only audit and sensitive mutation coverage | M1 | PARTIAL | tests/auth/test_audit_append_only.py and tests/review | Database blocks UPDATE, DELETE and TRUNCATE. Exhaustive sensitive-mutation coverage remains open. |
+| Document upload, drag and drop, PDF/PNG/JPEG magic bytes | M2 | DONE (tested) | tests/documents, tests/audit and component tests | Inert renamed executable fixture rejected. |
+| Document size, path confinement and authorized signed download | M2 | DONE (tested) | tests/documents and tests/audit | Configured small limit, path confinement and ticket expiry covered. Ticket is signed and bearer-bound. |
+| Local storage abstraction and ClamAV hook | M2 | PARTIAL | tests/documents: unavailable-scanner denial | Live scanner and optional container profile are unverified or absent. S3/MinIO adapters are outside local delivery. |
+| Search, filters, metadata, versions, preview and soft delete | M2 | DONE (tested) | tests/documents and Documents preview regression | Version browsing and preview isolation covered. |
+| Celery, Redis, LangGraph, progress, leases, idempotency and recovery | M3 | PARTIAL | tests/extraction and isolated Playwright | Exclusive claim and real queue covered. Per-stage timeouts and representative recovery matrix remain open. |
+| Digital PDF, scanned PDF/image, OCR and corrupt input | M3 | DONE (tested) | tests/extraction/test_workflow.py | Worker runs real image OCR. Scanned PDF branch uses a test double for OCR. |
+| Invoice, PO, receipt, contract and other classification | M3 | DONE (tested) | tests/extraction: five real generated PDFs | Deterministic heading classification. Layout diversity remains unmeasured. |
+| Swappable provider, structured validation, timeout and fallback | M3 | DONE (tested) | tests/extraction/test_workflow.py | Gemini HTTP and timeout fixtures are mocked. Local fallback is exercised. |
+| Live Gemini provider and default provider selection | M3 | PARTIAL | Adapter source and mocked provider cases | Live credential path unrun. Local extraction is default; the original brief names Gemini as default. |
+| Invoice fields, evidence positions and line-item extraction | M3 | PARTIAL | tests/extraction with generated invoice PDF and mocked provider | Header and clearly labeled four-column table values preserve page evidence. Arbitrary layouts, bbox coverage and confidence calibration remain incomplete. |
+| Normalized extracted fields and invoice lines | M3 | DONE (tested) | tests/deployment/test_normalized_data.py, worker and live API tests | Migration backfills source and reviewed data. Transactional writes, signed-in tenant reads and Decimal amounts covered. |
+| OpenCV and pytesseract preprocessing stack | M3 | MISSING | Dependency and OCR-path inventory | Pillow plus the Tesseract CLI are used. |
+| Automatic PO matching and risk assessment in processing | M3 | PARTIAL | tests/purchasing/test_po_match.py: worker matches and flags discrepancies | Worker persists PO discrepancies for invoices with a reference. Standalone risk scoring remains missing. |
+| Decimal money, transaction writes, rounding and no silent correction | M4 | DONE (tested) | tests/validation, tests/audit/test_finance.py, PO regressions | PostgreSQL Numeric and Python Decimal. Reviewed edits are explicit. |
+| Required fields, date logic, invoice rules, GSTIN and taxes | M4 | PARTIAL | tests/validation and repeatable Decimal fixtures | Checksum, amount and component totals work. Independent tax-rate determination is incomplete. |
+| Vendor verification and locale settings | M4 | PARTIAL | tests/reporting, vendor and PO tests | Uses tenant vendor register. External authoritative verification is unavailable. |
+| Exact and potential duplicate detection, reason and confidence | M4 | DONE (tested) | tests/validation and tests/audit | Uses pg_trgm and preserves tenant/version scope. Confidence is a fixed rule weight. |
+| Edits with history, confirmation, approvals and comments | M5 | DONE (tested) | tests/review, role tests and browser workflow | Written changes record actor, time, and old and new values. |
+| Rejection reason and reprocessing to usable review state | M5 | DONE (tested) | tests/review: rejection and new-version job | Required reason, version history, persisted actions and successful re-extraction exercised. |
+| Approval Center | M5 | DONE (tested) | Approval Center component tests and browser workflow | Role-aware confirmed queue backed by the documents endpoint. |
+| Complete evidence presentation and configurable multi-stage approvals | M5 | PARTIAL | Review components and approval service tests | Preview and confidence/issue data exist. Full field badges, side-by-side behavior and configurable steps remain incomplete. |
+| DB-backed dashboard metrics, charts and audit filters | M6 | DONE (tested) | tests/metrics and frontend component suite | Real aggregation. Broader metric cohort validation remains open. |
+| Synthetic PDF, PNG, degraded scan and demo seed | M6 | PARTIAL | Explicit demo CLI fixture generation and real OCR test | Fixture generation executed. Optional demo account database seeding was not rerun. |
+| Invoices register and access to source review | M6 | DONE (tested) | tests/audit, component fixture and Playwright | Uses tenant-scoped active invoices, reviewed source fields and exact Decimal strings. |
+| Frontend architecture and design requirements | M6 | PARTIAL | Component inventory and Vite build | React, TypeScript, Vite, Recharts and responsive CSS present. Specified frontend libraries, full sidebar routing and dark mode are missing. |
+| Vendors, purchase orders, manual and CSV receipts | M7 | DONE (tested) | tests/purchasing and purchasing components | Manual and CSV writes, scoped reads, early CSV body cap and order-list batching covered. |
+| Three-way quantity, receipt, price, tax and total discrepancies | M7 | DONE (tested) | tests/purchasing/test_po_match.py | Includes partial quantities, Decimal tax and total mismatches, and query-count regression. |
+| CSV/PDF reports and latest-version scope | M8 | DONE (tested) | tests/reporting and tests/audit | Both formats exercised; exports use persisted active invoice totals. |
+| In-app and decision email notifications | M8 | DONE (tested) | tests/reporting, test_notifications.py and live MailHog Playwright check | Approval sends a real local email after opt-in. Durable SMTP refusal retries remain open. |
+| Organization settings, members and external-AI opt-in/privacy | M8 | PARTIAL | tests/reporting, tests/auth and components | Tenant policy persists and adapter uses redaction hook. No credentialed provider privacy validation. |
+| Frontend unit/component tools, lints and TypeScript build | M9 | DONE (tested) | Vitest, ESLint, typecheck and Vite | HTTP fixture responses are used in component tests only. |
+| Playwright live browser workflow | M9 | DONE (tested) | Chrome on isolated Compose | Registration, MailHog verification, sign-in, upload, review, Approval Center, approval and invoice register. |
+| Concurrency, edge-case and representative performance testing | M9 | PARTIAL | Concurrent claim, query-count and extraction regressions | No production dataset, sustained load, real 25 MiB boundary or full retry matrix. |
+| GitHub Actions workflow | M9 | DONE (untested) | Workflow source inspection and equivalent local steps | No Git remote or hosted run was available. A hosted result is not claimed. |
+| Production Docker, TLS/SMTP, migrations and deployment/API docs | M9 | PARTIAL | Both Compose models validate; local QA started | Real production TLS, SMTP relay, failover and backup restore require an authorized environment. |
+| Structured logging, secrets and parameterized application queries | M9 | PARTIAL | Source scan and Settings/SMTP regressions | Parameterized ORM queries and masked database secret covered. Full logging redaction and historic secret rotation remain open. |
+| Demo assets and delivery documentation | M9 | DONE (tested) | Demo asset smoke and file inventory | Synthetic PDF and image assets generated. Demo script present; no recording was requested in the original brief. |
+| V2 roadmap (document only) | M9 | DONE (untested) | docs/ROADMAP.md inventory | Documentation reviewed. Runtime V2 development is excluded from the brief. |
 
-| Feature | Status | Tests or evidence | Notes |
-|---|---|---|---|
-| M0 · Contributor guide, env template, architecture and Mermaid diagrams | DONE (untested) | File review | Documents present. No executable test for documentation. |
-| M0 · Compose, React/FastAPI foundation, readiness and PostgreSQL migrations | DONE (tested) | Three HTTP 200 probes, live PostgreSQL catalog | Local Docker stack. |
-| M0 · Ruff, mypy, pre-commit, Git ignores | PARTIAL | Static checks below | Pre-commit configuration present. Hooks not run during audit. |
-| M0 · Windows local venv workflow | PARTIAL | Host pytest via isolated audit venv | The specified backend/.venv setup and standalone app workflow were not exercised. |
-| M1 · Registration, login, logout, verification and reset | DONE (tested) | tests/auth/test_identity.py, browser workflow | Auth fixtures capture email tokens. Browser uses real MailHog for verification. |
-| M1 · Argon2, short JWT, rotating httpOnly refresh and revocation | DONE (tested) | tests/auth/test_identity.py | Wrong-signature and expired tokens reject. Refresh replay revokes its session. |
-| M1 · Role enforcement and tenant document, invoice-derived, audit and report reads | DONE (tested) | tests/audit/test_security.py, tests/auth | Invoice-derived findings, extraction and exports tested. No dedicated invoice detail/list API. |
-| M1 · Rate limiting and cross-origin cookie protections | DONE (tested) | tests/auth/test_identity.py | Actual Redis limiter dependency and origin rejection. No distributed load test. |
-| M1 · Tenant-query architecture and PostgreSQL row security | PARTIAL | tests/auth/test_tenant_rls.py | Non-owner document policy tested. Several routers issue SQL directly. Full production role setup untested. |
-| M1 · Append-only audit with sensitive-action coverage | PARTIAL | tests/auth, tests/review, tests/metrics | Audit rows and review history tested. Not every sensitive action or mutation path is covered. |
-| M2 · PDF/PNG/JPEG multipart upload, types and magic bytes | DONE (tested) | tests/documents, tests/audit/test_security.py | Renamed MZ fixture rejected. Full content parsing occurs during extraction. |
-| M2 · Upload size and storage path confinement | DONE (tested) | tests/documents, tests/audit/test_security.py | Limit boundary on small configured cap. Real 25 MiB and chunked transfer stress not run. |
-| M2 · Storage abstraction and optional ClamAV | PARTIAL | tests/documents: unavailable scanner | Private local volume and fail-closed hook. Live ClamAV malware scanning and production configuration unverified. |
-| M2 · Versions, search, filters, pagination, details and deletion | DONE (tested) | tests/documents, component tests | Versions, query/pagination and soft deletion exercised. Docker file storage retained. |
-| M2 · Preview and signed authorized download | DONE (tested) | tests/documents, tests/audit/test_security.py | Bearer plus 60-second X-Download-Ticket header, not a shareable signed URL. Visual PDF preview not rechecked. |
-| M3 · Celery/Redis queue, LangGraph, job leases, progress and recovery | PARTIAL | Browser upload and tests/extraction | Real queue, exclusive claiming and idempotent completion tested. Exhaustive retries, stale lease recovery and per-step timeout matrix not run. |
-| M3 · Digital PDF, corrupted PDF, scanned PDF/image and OCR | DONE (tested) | tests/extraction/test_workflow.py | Scanned PDF branch substitutes OCR response. Separate synthetic image executes real Tesseract in worker. |
-| M3 · Classification across invoice, PO, receipt, contract and other | PARTIAL | tests/extraction, browser invoice | Heuristic categories implemented. No test for every class. |
-| M3 · Provider adapter, LLM timeout and malformed response fallback | DONE (tested) | tests/extraction/test_workflow.py | Mocked HTTP/timeout. Local extraction fallback verified after bug fix. |
-| M3 · Live Gemini integration | DONE (untested) | Source review | No live API call or credential used. Local provider is default. Adapter configured with key/model. |
-| M3 · Invoice fields, evidence, bbox and line-item extraction | PARTIAL | tests/extraction and validation | Header fields and evidence. Local arbitrary-layout line items absent. Bbox generally null and local confidence is constant heuristic. |
-| M3 · OpenCV preprocessing and pytesseract | MISSING | Dependency inventory | Pillow and Tesseract CLI substitute. |
-| M3 · Integrated PO matching and risk stage in LangGraph | MISSING | Workflow source review | PO matching is an on-demand API. No standalone risk scoring stage. |
-| M4 · Decimal storage, rounding, flags, and source preservation | DONE (tested) | tests/validation and tests/audit/test_finance.py | Half-even line comparison, currency scale, no silent rewriting. Line-item findings regression fixed. |
-| M4 · Required fields, date ordering, GSTIN and tax checks | PARTIAL | tests/validation | Format/checksum and component totals tested. No independent rate/supply determination or authoritative GST register. |
-| M4 · Vendor verification and locale settings | PARTIAL | tests/reporting, tests/purchasing | Local vendor register comparison. No end-to-end external vendor verification. |
-| M4 · Exact and potential duplicate detection | DONE (tested) | tests/validation/test_duplicates.py and duplicate upload test | Uses hash and tenant-scoped PostgreSQL similarity. Confidence for potential matches is a fixed rule weight, not calibrated probability. |
-| M5 · Review, edits, confirmation, comments, approval and history | DONE (tested) | tests/review, audit viewer permissions, component/browser tests | Edit history and explicit human approval tested. Viewer cannot approve. |
-| M5 · Reject with reason and reprocessing | PARTIAL | Source review and approved reprocess denial | Positive rejection, reprocessing and recovery not covered end to end this audit. |
-| M5 · Review preview layout, confidence badges and approval workflows | PARTIAL | Component review/queue tests | Embedded review; no configurable multi-stage workflow or complete badge coverage. |
-| M6 · Real PostgreSQL analytics, trends and audit filters | DONE (tested) | tests/metrics and component tests | Fixture queries are DB-backed. Not every aggregate has dedicated regression coverage. |
-| M6 · Synthetic PDF, PNG, degraded sample and explicit seeding | PARTIAL | Samples and seed flag inspection, real OCR test uses own image | Database demo seeding not rerun. |
-| M6 · Frontend stack and app structure | PARTIAL | Component suite and Vite build | React/TS/Vite/Recharts and native forms. Tailwind, Router, TanStack Query, RHF and Zod absent. |
-| M7 · Vendors, POs and manual/CSV goods receipts | PARTIAL | tests/purchasing, frontend views | Tenant-scoped create/read and CSV tested. Manual flow not tested separately. |
-| M7 · Three-way matching and discrepancies | DONE (untested) | Matching source and UI entry inspection | No direct behavioral discrepancy fixture in this audit. No automatic matching in worker. |
-| M8 · CSV/PDF exports, scope and latest-version consistency | DONE (tested) | tests/reporting, tests/audit | Cross-tenant denied in both formats; stale-version regression fixed. |
-| M8 · In-app and approval email notifications | PARTIAL | tests/reporting | In-app marking tested. No final decision-to-MailHog email test in this audit. |
-| M8 · Settings, member management and external AI consent/privacy | PARTIAL | tests/reporting, tests/auth, components | Settings and roles present. No live redaction/consent end-to-end. |
-| M9 · Vitest, Testing Library, ESLint and TypeScript | DONE (tested) | 10 component/form tests; tooling results below | Fixtures mock HTTP. Do not infer live auth from UI testing. |
-| M9 · Playwright browser workflow | DONE (tested) | Isolated Chrome result below | Uses actual QA database, Redis, OCR queue and MailHog. |
-| M9 · Concurrency and performance | PARTIAL | tests/extraction/test_concurrency.py | Concurrent claim verified. No representative throughput, large PDF or load budget test. |
-| M9 · GitHub Actions workflow | DONE (untested) | Workflow source inspection | Local commands rerun. No hosted Actions run or CI status claimed. |
-| M9 · Production Compose, HTTPS/SMTP, deployment/migration/API docs | PARTIAL | Config and docs review | No production rollout, TLS/SMTP validation, backup restore or penetration test. |
-| M9 · Structured logs and sensitive-data protection | PARTIAL | Health probes and code review | JSON logging configured. Comprehensive log redaction and adversarial data review not run. |
-| M9 · Demo assets, demo video script and delivery docs | DONE (untested) | File inventory | Script available. No video recording asked or verified. |
-| M9 · V2 scope excluded from implementation and recorded | DONE (untested) | docs/ROADMAP.md | Roadmap only, excluded from scoring. |
+## Sixteen frontend pages
 
-## Sixteen requested pages
+A workspace view counts as implemented when users can open it directly from navigation and it presents the requested data. Functionality embedded in a different view is marked partial where the original brief requested a distinct page.
 
-Component tests use controlled HTTP fixtures. The E2E check exercises actual routes and services in the QA stack. Missing pages cannot have component tests.
+| Feature | Milestone | Status | Test coverage | Notes |
+|---|---|---|---|---|
+| Login | M2 | DONE (tested) | Credentials component and browser | Authentication view. |
+| Registration | M2 | DONE (tested) | Browser registration and MailHog verification | Separate route. |
+| Forgot Password | M1 | DONE (tested) | Component email format and backend reset | Browser reset path unrun. |
+| Dashboard | M6 | PARTIAL | Analytics tab and real aggregation | No distinct dashboard route. |
+| Documents | M2 | DONE (tested) | Documents component, backend and browser | List with search and pagination. |
+| Upload | M2 | PARTIAL | Picker, size tests and browser | Embedded in Documents. |
+| Document Details | M2 | PARTIAL | Components and document API | Embedded document detail panel. |
+| Extraction Review | M5 | PARTIAL | Findings, edits and browser workflow | Embedded view with incomplete evidence display. |
+| Invoices | M6 | DONE (tested) | Real API, component and live browser | Dedicated workspace view with pagination. |
+| Purchase Orders | M7 | PARTIAL | API and fixture component | Shared Purchasing view. |
+| Vendors | M7 | PARTIAL | API and fixture component | Shared Purchasing view. |
+| Approval Center | M5 | DONE (tested) | Component and browser workflow | Dedicated role-aware workspace view. |
+| Analytics | M6 | DONE (tested) | DB integration and fixture component | Real analytics workspace view. |
+| Audit Logs | M6 | DONE (tested) | DB integration and fixture component | Scoped audit log view with filtering. |
+| Organization Settings | M8 | DONE (tested) | DB round-trip and fixture component | Within Settings workspace. |
+| User Management | M8 | PARTIAL | Role update integration and component | Member management is embedded in Settings. |
 
-| Feature | Status | Tests or evidence | Notes |
-|---|---|---|---|
-| Login | DONE (tested) | Component credentials and browser | Root auth view. |
-| Registration | DONE (tested) | Native form test and browser | Registered and verified through MailHog. |
-| Forgot Password | DONE (tested) | Component email format and backend reset | Browser did not run reset. |
-| Dashboard | PARTIAL | Analytics workspace navigation test | No separate dashboard route. |
-| Documents | DONE (tested) | Component list and browser upload | Embedded workspace. |
-| Upload | PARTIAL | Component picker and browser upload | Embedded control, not separate page. |
-| Document Details | PARTIAL | Component details test | Embedded panel. |
-| Extraction Review | PARTIAL | Component findings and browser approve | Embedded review. No full confidence badge coverage. |
-| Invoices | MISSING | Route/component inventory | Exports and derived findings exist. No dedicated invoice page or direct invoice list/detail API. |
-| Purchase Orders | PARTIAL | Purchasing component records | Shared purchasing screen, not separate route. |
-| Vendors | PARTIAL | Purchasing component records | Shared purchasing screen, not separate route. |
-| Approval Center | PARTIAL | Queue filter component and browser approval | Queue filter rather than standalone center. |
-| Analytics | DONE (tested) | DB integration and component graph view | Workspace tab. |
-| Audit Logs | DONE (tested) | Tenant API and component event test | Workspace tab. |
-| Organization Settings | DONE (tested) | Backend settings round-trip and component | Workspace tab. |
-| User Management | PARTIAL | Component member list and API role updates | Embedded in settings. No standalone management screen. |
+## Requested database tables
 
-## Requested tables
+The attached brief actually lists **22 names**, although the audit request says 21. **22 of 22** are physical tables after migration `0010_normalized_invoice`. The initial local catalog contained 25 public tables. The isolated migrated catalog contained 27, including five supporting tables. This inventory verifies presence. UUID keys, foreign keys, indexes and timestamps were inspected separately. Some roles and grants use string or composite keys, and the timestamp convention is inconsistent.
 
-The attached brief enumerates **22 named tables**, although the audit request says 21. **20 of 22** are physical tables. The live catalog returned 25 public tables including five supporting tables (`alembic_version`, `role_permissions`, `login_sessions`, `refresh_tokens`, `email_tokens`). DONE here means the table exists, not that every schema convention or query was validated. Roles and permissions use string keys, memberships and grants use composite keys, and timestamp columns are not standardized across the schema.
-
-| Feature | Status | Tests or evidence | Notes |
-|---|---|---|---|
-| organizations | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| users | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| organization_members | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| roles | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| permissions | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| vendors | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| documents | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| document_versions | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| processing_jobs | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| extraction_results | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| extracted_fields | MISSING | Live catalog and schema inspection | Represented in extraction JSON. |
-| invoices | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| invoice_line_items | MISSING | Live catalog and schema inspection | Represented in extraction JSON. |
-| purchase_orders | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| purchase_order_items | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| goods_receipts | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| duplicate_matches | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| validation_issues | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| approval_workflows | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| approval_actions | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| audit_logs | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
-| notifications | DONE (tested) | Live PostgreSQL catalog and integration migrations | Physical table verified. |
+| Feature | Milestone | Status | Test coverage | Notes |
+|---|---|---|---|---|
+| organizations | M1 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| users | M1 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| organization_members | M1 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| roles | M1 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| permissions | M1 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| vendors | M7 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| documents | M2 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| document_versions | M2 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| processing_jobs | M3 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| extraction_results | M3 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| extracted_fields | M3 | DONE (tested) | Legacy backfill, worker persistence and live migration | Physical table holds source value and evidence per field. |
+| invoices | M4 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| invoice_line_items | M4 | DONE (tested) | Legacy backfill, worker persistence and live API | Physical table holds normalized quantity and amounts plus source evidence. |
+| purchase_orders | M7 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| purchase_order_items | M7 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| goods_receipts | M7 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| duplicate_matches | M4 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| validation_issues | M4 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| approval_workflows | M5 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| approval_actions | M5 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| audit_logs | M1 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
+| notifications | M8 | DONE (tested) | Live PostgreSQL catalog and test fixtures | Physical table exists. |
 
 ## Five roles
 
-| Feature | Status | Tests or evidence | Notes |
-|---|---|---|---|
-| Super Admin | DONE (tested) | tests/auth/test_identity.py | Global flag with cross-organization read access tested. |
-| Organization Admin | DONE (tested) | tests/auth, tests/review, tests/audit | Organization creator, role assignment and approve tested. |
-| Finance Manager | DONE (untested) | Role grants and routing inspection | Seeded organization role. Positive end-to-end role-specific flow not run. |
-| Accountant | DONE (untested) | Role grants and routing inspection | Seeded organization role. Positive role-specific flow not run. |
-| Viewer | DONE (tested) | tests/documents and tests/audit/test_security.py | Same-tenant read allowed; approve and delete denied. |
+| Feature | Milestone | Status | Test coverage | Notes |
+|---|---|---|---|---|
+| Super Admin | M1 | DONE (tested) | tests/auth/test_identity.py | Global privilege and foreign-organization read tested. |
+| Organization Admin | M1 | DONE (tested) | tests/auth, tests/review and Playwright | Tenant membership, approval and administration actions. |
+| Finance Manager | M1 | DONE (tested) | tests/auth role matrix | Read, approve, vendor write and report allowed. Upload, delete and settings denied. |
+| Accountant | M1 | DONE (tested) | tests/auth role matrix | Read and upload allowed. Approve, delete, vendor write, report and settings denied. |
+| Viewer | M1 | DONE (tested) | tests/auth, tests/audit and Approval Center component | Same-tenant reads allowed. Mutations and approval navigation denied. |
 
-## Reproduced defects and fixes
+## Security inventory
 
-| Bug | Regression result | Commit |
-|---|---|---|
-| Null Gemini candidate raised TypeError before fallback | Failed before fix; passed with mocked provider envelope and real local fallback | `01cb7ed` |
-| Invalid line quantity, price and total were skipped | Failed before fix; passed with all three findings and unchanged source fields | `dbe7fd2` |
-| Reports used a superseded invoice after a new version was uploaded | Failed before fix; passed with latest-version scoping | `305154e` |
+| Feature | Milestone | Status | Test coverage | Notes |
+|---|---|---|---|---|
+| Backend route permissions and tenant predicates | M1 | DONE (tested) | Route dependency inventory, tests/auth and tests/audit | Health/account-bootstrap paths are public by design. Tests sample reads and writes. The exhaustive route-role matrix remains open. |
+| Restricted API SQL role plus database-side tenant guard | M1 | PARTIAL | tests/deployment and isolated runtime | Application login has no superuser or bypass privilege. Worker isolation remains open. |
+| Magic bytes, safe names, file and CSV body limits | M2 | DONE (tested) | tests/documents, tests/audit and tests/purchasing | Early multipart guard and local path scope tested. |
+| Authorized signed file download and expiry | M2 | DONE (tested) | tests/audit/test_security.py | Ticket and bearer are scoped to user and file version. |
+| Scanner hook and real malware service verification | M2 | PARTIAL | tests/documents fail-closed test | No live ClamAV service verification. |
+| Rate limiting, CORS and validation failure redaction | M1 | DONE (tested) | tests/auth | Redis and rejected foreign origin verified. |
+| Parameterized application SQL and env-managed credentials | M9 | PARTIAL | Repository scan and password redaction regression | Credentials are sourced from env. Historic local database credential rotation remains open. |
+| Sensitive action audit trail and financial log minimization | M9 | PARTIAL | Audit mutation tests, sanitized logging regressions | Append-only database table verified. Full production sensitive-data audit still pending. |
 
-## Verification results
+## Repository layout and connected views
 
-- Existing baseline: **29 passed**, 2 dependency warnings in the Python 3.12 worker.
-- Final audited checkout: **37 passed, 0 failed, 0 skipped**, 2 dependency warnings. Coverage.py with branch tracking reported **81% combined statement and branch coverage**.
-- Targeted audit suite: **6 passed** on Windows. It exercises known good and denied tenant controls, signed ticket expiry, magic bytes, upload limits, path confinement, duplicate-file ingestion and Decimal preservation. The compatibility suite separately covered expired and wrong-signature JWTs, refresh replay, Redis throttling, GSTIN, corrupted PDF, scanned PDF via an OCR test double, real image OCR, concurrent claims and mocked LLM timeout. Baseline auth tests were rerun as part of the final suite.
-- Frontend: **10 component/form tests passed** (8 added), ESLint and TypeScript/Vite build passed. Vite warned that the main minified chunk exceeded 500 kB. An initial test build error (a Playwright-only matcher option used in Testing Library) was corrected and retested.
-- Playwright: **1 passed** in a separate Compose QA stack. Registration → real MailHog verification → login → upload → worker extraction → review → approval. QA containers were torn down. The main application containers were not replaced during the audit.
-- Ruff passed. Strict mypy passed for 50 source files. The first container mount attempt could not initialize because a read-only project-root mount masked the storage mount point. Separate read-only app and tests mounts passed.
-- Live main-stack direct health, readiness and frontend proxy health each returned **HTTP 200**. The PostgreSQL catalog comparison used the live development database. Fixture results came from temporary schemas.
-- Not run: live Gemini, production TLS/relay and RLS-role deployment, hosted GitHub Actions, active ClamAV malware detection, representative load/25 MiB boundary tests and independent UI rendering for missing pages. Missing or unverified features are identified in the matrix.
+The code uses domain modules. Some routers still execute SQL directly, and the original repository layout and infrastructure directories are only partially represented.
+
+The runtime scan found no user-facing analytics or invoice records presented as live while backed by hardcoded data. Analytics, purchasing, reports, settings, review, approvals and the invoice register call their corresponding APIs. Static role visibility checks complement backend permission checks. The fixture components mock HTTP, and the demo generator requires `--demo`. Local extraction confidence and similarity confidence are rule values with known calibration gaps. They do not represent measured model probabilities.
+
+## Executed checks
+
+- Backend targeted final check: **26 passed**, 0 failed, 0 skipped for deployment, purchasing and extraction.
+- Backend final full suite: **62 passed**, 0 failed, 0 skipped. Coverage.py reported **88% combined statement and branch coverage** for `app`. Two dependency deprecation warnings remained.
+- Frontend: **15 Vitest tests passed**. ESLint, TypeScript and Vite build passed. Vite reported a 532.08 kB minified chunk, above its 500 kB warning threshold. Ruff and mypy passed (51 Python source files checked).
+- Playwright final run: **1 passed** in Chrome against isolated PostgreSQL, Redis, Celery and MailHog. Verified checkout loaded real approval and normalized invoice data, including `50.00` unit price and `100.00` line total. The approval email reached the test inbox after opt-in.
+- Docker used cached images with the current backend source, migrations and built frontend mounted into QA. Health/readiness returned HTTP 200. The QA catalog returned `0010_normalized_invoice`, 27 public tables and RLS on both new tables. The audit did not deploy the new checkout to production.
+- Route inventory found authentication and permission dependencies on **35 tenant routes**. Local and production Compose models validated. Explicit demo mode generated the PDF and both PNG assets.
+- Hosted Actions, live Gemini, live ClamAV, production TLS/SMTP, production backup/restore and representative load were not executed.
+
+## Feature commits from this audit
+
+| Commit | Scope |
+|---|---|
+| `1371c8d` | Finance Manager and Accountant permissions |
+| `3a57108` | Supported document classifications |
+| `5510e54` | Approval Center |
+| `0f7bff7` | Append-only audit enforcement coverage |
+| `218205a` | Reject and reprocess recovery |
+| `b5d0217` | Tenant-scoped invoice register |
+| `e46fbe3` | Worker PO discrepancy warnings |
+| `73ee742` | Evidence-backed local invoice tables |
+| `d6ff456` | Mocked Gemini privacy and evidence tests |
+| `b952d95` | Real MailHog approval-email verification |
+| `17c684a` | Normalized fields and line items, with migration and scoped reads |
 
 ## Top 10 remaining tasks
 
-1. Verify and document production deployment with a non-owner API role, TLS, authenticated SMTP, backup and restore, and worker identity separation.
-2. Add extracted-field and invoice-line-item tables with migration of existing JSON and a dedicated Invoices screen/API.
-3. Execute tenant and role matrices across all reads and mutations, including Finance Manager and Accountant, and audit log coverage of sensitive actions.
-4. Run live Gemini schema, opt-in, and redaction verification with authorized fixtures and no real financial documents.
-5. Integrate PO matching/discrepancies and risk assessment into the worker flow and test purchase quantities, receipts, partial matches and tax together.
-6. Implement configurable approval steps and add end-to-end rejection, reprocessing, concurrency and recovery coverage.
-7. Test a real ClamAV deployment and add malicious/oversized fixture screening and chunked upload boundary tests.
-8. Improve local table extraction, OCR preprocessing, evidence bounding boxes and confidence calibration.
-9. Add representative performance, large PDF, retry/time-limit and reliability tests. Verify hosted CI and archive results.
-10. Close the original frontend stack and navigation gaps, including standalone Dashboard, Upload, Document Details, Approval Center and separate administration views.
+| Priority | Tier | Task |
+|---|---|---|
+| P0 | MVP | Complete processing risk assessment, retry budgets and per-stage timeout/recovery tests. Preserve human decisions. |
+| P0 | MVP | Improve local item-table extraction, evidence bounding boxes, and OCR preprocessing. Verify scanned layouts. |
+| P1 | MVP | Complete configurable approval steps, role-aware field/line-item editing and evidence/decision history presentation. |
+| P1 | MVP | Move the remaining legacy JSON readers onto normalized storage after reconciling representative historical records. |
+| P1 | MVP | Finish standalone dashboard, upload, detail and review routes plus responsive navigation and theme. |
+| P1 | V1 | Separate vendor, purchase-order and member management pages. Reconcile receipts consumed across different invoices. |
+| P1 | V1 | Verify decision email delivery and add durable retries for refused SMTP recipients. |
+| P1 | Hardening | Separate worker and migration database roles and coordinate rotation of the historic local database credential. |
+| P2 | Hardening | Verify live ClamAV, an authorized Gemini fixture, TLS and authenticated SMTP without sending real financial documents. |
+| P2 | Hardening | Run hosted CI and representative load, upload boundary, backup/restore and disaster recovery checks. |
+
+[Deferred scope and reasons](DEFERRED.md) · [Known defects and deployment findings](KNOWN_ISSUES.md)

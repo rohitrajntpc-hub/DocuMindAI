@@ -35,6 +35,31 @@ type Page = { items: DocumentRecord[]; total: number };
 
 const PAGE_SIZE = 25;
 
+function readWorkspace(organizations: Organization[], initialView: Route) {
+  const params = new URLSearchParams(window.location.search);
+  const organizationId = params.get("organization");
+  const organization = organizations.find((item) => item.id === organizationId);
+  const selected = organization?.id ?? organizations[0]?.id ?? "";
+  const requested = params.get("view");
+  const view = requested && Object.hasOwn(routes, requested) ? (requested as Route) : initialView;
+  const role = (organization ?? organizations[0])?.role ?? "";
+  if (organizationId && !organization) {
+    return { selected, view: initialView, error: "You do not have access to this workspace." };
+  }
+  if (
+    (view === "approvals" && !["org_admin", "finance_manager", "super_admin"].includes(role)) ||
+    (view === "audit" && !["org_admin", "super_admin"].includes(role))
+  ) {
+    return { selected, view: initialView, error: "Your role does not allow access to this page." };
+  }
+  return {
+    selected,
+    view,
+    error: "",
+    document: view === "documents" || view === "approvals" ? params.get("document") : null,
+  };
+}
+
 export function Documents({
   organizations,
   token,
@@ -50,10 +75,14 @@ export function Documents({
   onSignOut?: () => void;
   onOrganizationNameChange?: (id: string, name: string) => void;
 }) {
-  const [selected, setSelected] = useState(organizations[0]?.id ?? "");
+  const initialView: Route = email ? "dashboard" : "documents";
+  const [initial] = useState(() => readWorkspace(organizations, initialView));
+  const [selected, setSelected] = useState(initial.selected);
+  const [linkedDocument, setLinkedDocument] = useState(initial.document);
+  const [navigationError, setNavigationError] = useState(initial.error);
   const organization = organizations.find((org) => org.id === selected);
   const [query, setQuery] = useState("");
-  const [view, setView] = useState<Route>(email ? "dashboard" : "documents");
+  const [view, setView] = useState<Route>(initial.view);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sort, setSort] = useState("newest");
   const [dragging, setDragging] = useState(false);
@@ -187,9 +216,52 @@ export function Documents({
     };
   }, [active, call, path, revision]);
 
-  function openDocumentView(next: Route) {
+  useEffect(() => {
+    function restoreWorkspace() {
+      const next = readWorkspace(organizations, initialView);
+      clearPreview();
+      setSelected(next.selected);
+      setView(next.view);
+      setActive(undefined);
+      setStatusFilter("");
+      setQuery("");
+      setOffset(0);
+      setError("");
+      setStatus("");
+      setNavigationError(next.error);
+      setLinkedDocument(next.document);
+    }
+    window.addEventListener("popstate", restoreWorkspace);
+    return () => window.removeEventListener("popstate", restoreWorkspace);
+  }, [organizations, initialView, clearPreview]);
+
+  useEffect(() => {
+    if (!linkedDocument || !selected) return;
+    const controller = new AbortController();
+    call(path + "/" + encodeURIComponent(linkedDocument), { signal: controller.signal })
+      .then((response) => response.json())
+      .then((record: DocumentRecord) => {
+        if (!controller.signal.aborted) setActive(record);
+      })
+      .catch((problem: Error) => {
+        if (!controller.signal.aborted) setNavigationError(problem.message);
+      });
+    return () => controller.abort();
+  }, [linkedDocument, selected, call, path]);
+
+  function writeWorkspace(next: Route, organizationId: string, documentId?: string) {
+    if (!email) return;
+    const params = new URLSearchParams({ view: next, organization: organizationId });
+    if (documentId) params.set("document", documentId);
+    const target = "/?" + params.toString();
+    if (location.pathname + location.search !== target) history.pushState(null, "", target);
+  }
+
+  function openDocumentView(next: Route, organizationId = selected) {
+    writeWorkspace(next, organizationId);
+    setLinkedDocument(null);
+    setNavigationError("");
     setMobileOpen(false);
-    if (view === next) return;
     clearPreview();
     setActive(undefined);
     setError("");
@@ -244,6 +316,7 @@ export function Documents({
       clearPreview();
       setExtraction(undefined);
       setActive(document);
+      writeWorkspace(view, selected, document.id);
       setRevision((current) => current + 1);
       setStatus(replace ? "New version uploaded." : "Document uploaded.");
     } catch (problem) {
@@ -310,6 +383,8 @@ export function Documents({
     try {
       await call(`${path}/${active.id}`, { method: "DELETE" });
       setActive(undefined);
+      setLinkedDocument(null);
+      writeWorkspace(view, selected);
       clearPreview();
       setOffset(0);
       setRevision((current) => current + 1);
@@ -330,8 +405,10 @@ export function Documents({
         ? left.status.localeCompare(right.status)
         : (right.created_at ?? "").localeCompare(left.created_at ?? ""),
   );
-  const showRecord = (item: DocumentRecord) => {
+  const showRecord = (item: DocumentRecord, next = view) => {
     clearPreview();
+    setLinkedDocument(null);
+    writeWorkspace(next, selected, item.id);
     setActive(item);
   };
   return (
@@ -375,7 +452,7 @@ export function Documents({
               disabled={busy}
               onChange={(event) => {
                 setSelected(event.currentTarget.value);
-                openDocumentView(email ? "dashboard" : "documents");
+                openDocumentView(initialView, event.currentTarget.value);
                 setActive(undefined);
                 setQuery("");
                 setStatusFilter("");
@@ -420,7 +497,7 @@ export function Documents({
               </button>
             )}
           </div>
-          <Feedback message={status} error={error} />
+          <Feedback message={status} error={navigationError || error} />
           {!organization ? (
             <Empty title="Your account has no organization memberships." />
           ) : view === "dashboard" ? (
@@ -431,7 +508,7 @@ export function Documents({
               onDocuments={() => openDocumentView("documents")}
               onOpen={(item) => {
                 openDocumentView("documents");
-                showRecord(item);
+                showRecord(item, "documents");
               }}
             />
           ) : view === "invoices" ? (
@@ -443,11 +520,14 @@ export function Documents({
               onOpen={(invoice) => {
                 openDocumentView("documents");
                 setStatusFilter("");
-                setActive({
-                  id: invoice.document_id,
-                  title: invoice.title,
-                  status: invoice.status,
-                });
+                showRecord(
+                  {
+                    id: invoice.document_id,
+                    title: invoice.title,
+                    status: invoice.status,
+                  },
+                  "documents",
+                );
               }}
             />
           ) : view === "settings" ? (
@@ -648,8 +728,7 @@ export function Documents({
                       <button
                         className="secondary"
                         onClick={() => {
-                          clearPreview();
-                          setActive(undefined);
+                          openDocumentView(view);
                         }}
                       >
                         Close details

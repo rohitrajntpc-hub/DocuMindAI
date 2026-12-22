@@ -48,3 +48,12 @@ def test_zero_quantity_flag_even_when_extending_to_zero():
 
 def test_negative_line_is_warned_even_when_arithmetic_matches():
     assert "negative_line" in codes("Discount | 2 | -1.00 | -2.00", total="-2.00", subtotal="-2.00")
+
+
+@pytest.mark.parametrize(
+    ("currency", "total", "mismatch"),
+    [("INR", "$8.00", True), ("USD", "£8.00", True), ("CAD", "$8.00", False),
+     ("GBP", "£8.00", False), ("GBP", "EUR 8.00", True)],
+)
+def test_explicit_currency_prefix_matches_invoice(currency, total, mismatch):
+    assert ("currency_symbol_mismatch" in codes(currency=currency, total=total)) == mismatch

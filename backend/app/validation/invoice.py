@@ -11,6 +11,17 @@ NUMBER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ./_-]{0,63}$")
 GSTIN = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[A-Z0-9]$")
 CENTS = Decimal("0.01")
 MAX_MONEY = Decimal("9999999999999999.99")
+CURRENCY_PREFIX = re.compile(r"^(INR|USD|EUR|GBP|₹|\$|€|£)\s*", re.I)
+SYMBOL_CURRENCIES = {
+    "₹": {"INR"},
+    "€": {"EUR"},
+    "£": {"GBP", "FKP", "GIP", "SHP"},
+    "$": {
+        "USD", "AUD", "BBD", "BMD", "BND", "BSD", "BZD", "CAD", "FJD", "GYD",
+        "HKD", "JMD", "KYD", "LRD", "MXN", "NAD", "NZD", "SGD", "SBD", "SRD",
+        "TTD", "TWD", "XCD",
+    },
+}
 
 
 @dataclass(frozen=True)
@@ -48,7 +59,7 @@ def valid_gstin(gstin: str) -> bool:
 
 def parse_money(text: str) -> Decimal | None:
     clean = text.strip()
-    clean = re.sub(r"^(?:INR|USD|EUR|GBP|₹|\$|€|£)\s*", "", clean, flags=re.I)
+    clean = CURRENCY_PREFIX.sub("", clean)
     if not MONEY.fullmatch(clean):
         return None
     try:
@@ -135,9 +146,19 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
         flag("invalid_date", "due_date", "Due date could not be parsed.")
     if due_date and invoice_date and due_date < invoice_date:
         flag("due_before_invoice", "due_date", "Due date precedes the invoice date.")
+    currency = value(fields.currency).upper()
+
+    def check_currency(raw: str, field: str) -> None:
+        prefix = CURRENCY_PREFIX.match(raw)
+        if prefix and re.fullmatch(r"[A-Z]{3}", currency):
+            marker = prefix.group(1).upper()
+            if currency not in SYMBOL_CURRENCIES.get(marker, {marker}):
+                flag("currency_symbol_mismatch", field, "The printed currency conflicts with the invoice currency.")
+
     amounts = {}
     for name in ("subtotal", "tax_amount", "cgst", "sgst", "igst", "total"):
         raw = value(getattr(fields, name))
+        check_currency(raw, name)
         amount = parse_money(raw)
         if raw and amount is None:
             flag("invalid_money", name, "Amount is invalid or has more than two decimal places.")
@@ -159,6 +180,8 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
     for index, line in enumerate(fields.line_items or [], start=1):
         quantity = parse_quantity(value(line.quantity))
         price = parse_money(value(line.unit_price))
+        check_currency(value(line.unit_price), f"line_items.{index}.unit_price")
+        check_currency(value(line.total), f"line_items.{index}.total")
         line_total = parse_money(value(line.total))
         if quantity is None:
             flag(
@@ -193,7 +216,6 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
     if subtotal is not None and line_totals and len(line_totals) == len(fields.line_items or []):
         if sum(line_totals, Decimal(0)) != subtotal:
             flag("subtotal_mismatch", "subtotal", "Line totals differ from the stated subtotal.")
-    currency = value(fields.currency).upper()
     if currency and not re.fullmatch(r"[A-Z]{3}", currency):
         flag("currency_format", "currency", "Use a three-letter currency code.")
         currency = ""

@@ -8,10 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.documents.models import DocumentVersion
+from app.extraction.models import ExtractionResult
+from app.extraction.schema import Evidence, ExtractedValue, InvoiceFields
 from app.identity.security import utcnow
 from app.validation.invoice import normalize
 from app.validation.models import DuplicateMatch
-from app.validation.service import detect
+from app.validation.service import detect, validate_version
 
 pytestmark = [pytest.mark.duplicate_matrix, pytest.mark.financial, pytest.mark.edge]
 HASH = "Identical document content"
@@ -138,3 +140,41 @@ def test_duplicate_reassessment_replaces_old_rows_when_invoice_changes(database,
         db.flush()
         assert detect(db, incoming, version) is None
         assert db.scalars(select(DuplicateMatch)).all() == []
+
+
+def test_duplicate_with_unreadable_gstin_keeps_corroborated_name_match(database, settings) -> None:
+    def extracted(raw: str) -> ExtractedValue:
+        return ExtractedValue(value=raw, evidence=Evidence(page=1, snippet=raw, confidence=0.8))
+
+    with Session(database, expire_on_commit=False) as db:
+        org = seed_org(db)
+        user, _ = identity(db, org, settings)
+        _, previous, _ = seed_doc(db, org.id, user.id, title="Previous.pdf")
+        _, incoming, _ = seed_doc(db, org.id, user.id, title="Incoming.pdf")
+        previous.content_sha256 = "a" * 64
+        incoming.content_sha256 = "b" * 64
+        source = InvoiceFields(
+            vendor_name=extracted("Fixture Trading"),
+            vendor_gstin=extracted("33AAACC1206D1ZN"),
+            invoice_number=extracted("POI-802"),
+            invoice_date=extracted("2025-10-04"),
+            total=extracted("600.00"),
+            currency=extracted("INR"),
+        )
+        original = validate_version(db, org.id, previous, source)
+        db.add(ExtractionResult(
+            organization_id=org.id,
+            document_version_id=previous.id,
+            document_type="invoice",
+            provider="local",
+            fields=source.model_dump(mode="json"),
+        ))
+        db.flush()
+        shifted = source.model_copy(update={"vendor_gstin": extracted("33AAACC12O6D1ZN")})
+        current = validate_version(db, org.id, incoming, shifted)
+        matches = db.scalars(
+            select(DuplicateMatch).where(DuplicateMatch.invoice_id == current.id)
+        ).all()
+        assert [(row.matched_invoice_id, row.confidence) for row in matches] == [
+            (original.id, Decimal("0.750"))
+        ]

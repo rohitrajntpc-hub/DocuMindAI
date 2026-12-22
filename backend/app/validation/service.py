@@ -6,16 +6,19 @@ from sqlalchemy import ColumnElement, Select, and_, delete, func, literal, or_, 
 from sqlalchemy.orm import Session, aliased
 
 from app.documents.models import Document, DocumentVersion
+from app.extraction.models import ExtractionResult
 from app.extraction.schema import InvoiceFields
 from app.identity.models import Organization
 from app.purchasing.match import discrepancies
 from app.purchasing.models import Vendor
+from app.review.models import ApprovalWorkflow
 from app.validation.invoice import (
     InvoiceFacts,
     Issue,
     normalize,
     parse_money,
     parse_quantity,
+    valid_gstin,
     validate,
     value,
 )
@@ -48,12 +51,54 @@ def active_invoices(organization_id: UUID) -> Select[tuple[InvoiceRecord]]:
     )
 
 
-def detect(db: Session, invoice: InvoiceRecord, version: DocumentVersion) -> Decimal | None:
+def shared_vendor_name(
+    db: Session, candidate: InvoiceRecord, incoming: InvoiceFields, name: str
+) -> bool:
+    org_id = candidate.organization_id
+    prior = db.scalar(
+        select(ApprovalWorkflow.edited_fields).where(
+            ApprovalWorkflow.organization_id == org_id,
+            ApprovalWorkflow.document_version_id == candidate.document_version_id,
+        )
+    )
+    if prior is None:
+        prior = db.scalar(
+            select(ExtractionResult.fields).where(
+                ExtractionResult.organization_id == org_id,
+                ExtractionResult.document_version_id == candidate.document_version_id,
+            )
+        )
+    if prior is None:
+        return False
+    other = InvoiceFields.model_validate(prior)
+    if normalize(value(other.vendor_name)) != name:
+        return False
+    left, right = value(incoming.vendor_gstin).upper(), value(other.vendor_gstin).upper()
+    return left == right or not (valid_gstin(left) and valid_gstin(right))
+
+
+def detect(
+    db: Session,
+    invoice: InvoiceRecord,
+    version: DocumentVersion,
+    fields: InvoiceFields | None = None,
+) -> Decimal | None:
     candidates = active_invoices(invoice.organization_id).where(
         DocumentVersion.document_id != version.document_id
     )
     same_hash = InvoiceRecord.content_sha256 == invoice.content_sha256
     conditions: list[ColumnElement[bool]] = [same_hash]
+    name = normalize(value(fields.vendor_name)) if fields is not None else ""
+    if (
+        name and invoice.invoice_key and invoice.total is not None
+        and invoice.invoice_date and invoice.currency
+    ):
+        conditions.append(and_(
+            InvoiceRecord.invoice_key == invoice.invoice_key,
+            InvoiceRecord.invoice_date == invoice.invoice_date,
+            InvoiceRecord.total == invoice.total,
+            InvoiceRecord.currency == invoice.currency,
+        ))
     if (
         invoice.vendor_key
         and invoice.invoice_key
@@ -82,7 +127,15 @@ def detect(db: Session, invoice: InvoiceRecord, version: DocumentVersion) -> Dec
     for candidate in db.scalars(
         candidates.where(or_(*conditions)).order_by(same_hash.desc(), InvoiceRecord.id).limit(50)
     ):
+        name_match = (
+            candidate.content_sha256 != invoice.content_sha256
+            and candidate.vendor_key != invoice.vendor_key
+        )
+        if name_match and (fields is None or not shared_vendor_name(db, candidate, fields, name)):
+            continue
         exact = candidate.content_sha256 == invoice.content_sha256 or (
+            not name_match
+            and
             invoice.invoice_key
             and candidate.invoice_key == invoice.invoice_key
             and invoice.invoice_date == candidate.invoice_date
@@ -93,6 +146,8 @@ def detect(db: Session, invoice: InvoiceRecord, version: DocumentVersion) -> Dec
             else (
                 "Same vendor, invoice number, date and amount"
                 if exact
+                else "Matching vendor name, invoice number, date and amount with uncertain GSTIN"
+                if name_match
                 else "Similar invoice number and matching vendor and amount within seven days"
             )
         )
@@ -195,7 +250,7 @@ def validate_version(
         )
         for position, line in enumerate(fields.line_items or [], start=1)
     )
-    duplicate_confidence = detect(db, invoice, version)
+    duplicate_confidence = detect(db, invoice, version, fields)
     risk = assess(
         issues, duplicate_confidence, fields, vendor is None and bool(gstin or vendor_name)
     )

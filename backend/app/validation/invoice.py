@@ -196,8 +196,15 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
     policy = value(fields.line_rounding).lower()
     half_up = re.match(r"^half[- ]up\b", policy) is not None
     rounding = ROUND_HALF_UP if half_up else ROUND_HALF_EVEN
+    line_ids: set[int] = set()
     line_totals = []
     for index, line in enumerate(fields.line_items or [], start=1):
+        printed_id = re.match(r"^line\s*#?\s*(\d{1,9})\s*(?:[-:#)]|$)", value(line.description), re.I)
+        if printed_id:
+            identifier = int(printed_id.group(1))
+            if identifier in line_ids:
+                flag("duplicate_line", f"line_items.{index}.description", "The printed line number is repeated.")
+            line_ids.add(identifier)
         quantity = parse_quantity(value(line.quantity))
         price = parse_money(value(line.unit_price))
         check_currency(value(line.unit_price), f"line_items.{index}.unit_price")

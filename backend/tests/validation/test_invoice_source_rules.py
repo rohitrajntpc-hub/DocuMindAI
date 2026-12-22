@@ -67,3 +67,13 @@ def test_explicit_currency_prefix_matches_invoice(currency, total, mismatch):
 def test_supplier_state_is_compared_only_to_supplier_gstin(section, mismatch):
     additional = "GSTIN: 27AAPFU0939F1ZV\n" + section
     assert ("gstin_state_mismatch" in codes(additional=additional)) == mismatch
+
+
+@pytest.mark.parametrize(
+    ("rows", "duplicate"),
+    [("Line 07 - Washer | 1 | 4.00 | 4.00\nLine #007: Gasket | 1 | 4.00 | 4.00", True),
+     ("Washer | 1 | 4.00 | 4.00\nWasher | 1 | 4.00 | 4.00", False),
+     ("Line 01 - Washer | 1 | 4.00 | 4.00\nLine 02 - Washer | 1 | 4.00 | 4.00", False)],
+)
+def test_only_duplicate_explicit_line_numbers_are_flagged(rows, duplicate):
+    assert ("duplicate_line" in codes(rows)) == duplicate

@@ -34,7 +34,7 @@ def classify(state: ExtractionState) -> dict[str, object]:
             r"(?:(?:tax|commercial|sales|pro forma)\s+)?invoice"
             r"(?=\s*$|[ \t]+[/–-]|[ \t]+page\b)",
         ),
-        ("receipt", r"(?:payment\s+)?receipt"),
+        ("receipt", r"(?:(?:payment|sales|purchase)\s+)?receipt"),
         ("contract", r"(?:service\s+)?(?:agreement|contract)"),
     )
     for kind, pattern in headings:
@@ -49,6 +49,12 @@ def classify(state: ExtractionState) -> dict[str, object]:
 
 def run(path: Path, mime: str, provider: LLMProvider) -> ExtractionState:
     def fields(state: ExtractionState) -> dict[str, Any]:
+        if state["document_type"] == "receipt":
+            return {
+                "fields": LocalProvider().extract(state["pages"]),
+                "provider": "local",
+                "notes": "manual_review",
+            }
         if state["document_type"] != "invoice":
             return {"fields": InvoiceFields(), "provider": "local", "notes": "manual_review"}
         try:

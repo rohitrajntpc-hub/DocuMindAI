@@ -134,10 +134,11 @@ def test_pipeline_classifies_supported_document_headings(
         document.save(path)
     result = run(path, "application/pdf", LocalProvider())
     assert result["document_type"] == category
-    if category == "invoice":
+    if category != "invoice":
+        assert result["notes"] == "manual_review"
+    if category in {"invoice", "receipt"}:
         assert result["fields"].vendor_name is not None
     else:
-        assert result["notes"] == "manual_review"
         assert result["fields"].vendor_name is None
 
 
@@ -182,3 +183,21 @@ def test_invoice_recognizes_billing_labels_packed_by_ocr(tmp_path: Path) -> None
     assert fields.due_date and fields.due_date.value == "2025-11-02"
     assert fields.total and fields.total.value == "366.75"
     assert fields.invoice_number.evidence.snippet == "Invoice ID: QZ-812"
+
+
+def test_digital_receipt_extracts_fields_without_an_invoice_number(tmp_path: Path) -> None:
+    path = tmp_path / "receipt.pdf"
+    create_pdf(
+        path,
+        "PAYMENT RECEIPT\nVendor: Fixture Shop\nDate: 2025-04-06\n"
+        "Description | Qty | Unit Price | Amount\nSoap | 2 | 4.25 | 8.50\n"
+        "Subtotal: 8.50\nTax: 0.50\nTotal: 9.00\nCurrency: USD",
+    )
+    result = run(path, "application/pdf", LocalProvider())
+    assert result["document_type"] == "receipt"
+    assert result["notes"] == "manual_review"
+    fields = result["fields"]
+    assert fields.total and fields.total.value == "9.00"
+    assert fields.vendor_name and fields.vendor_name.value == "Fixture Shop"
+    assert fields.line_items is not None and len(fields.line_items) == 1
+    assert fields.invoice_number is None

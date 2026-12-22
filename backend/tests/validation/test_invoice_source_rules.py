@@ -57,3 +57,13 @@ def test_negative_line_is_warned_even_when_arithmetic_matches():
 )
 def test_explicit_currency_prefix_matches_invoice(currency, total, mismatch):
     assert ("currency_symbol_mismatch" in codes(currency=currency, total=total)) == mismatch
+
+
+@pytest.mark.parametrize(
+    ("section", "mismatch"),
+    [("Supplier state: Karnataka", True), ("Supplier state code: 29", True),
+     ("Supplier state: Maharashtra", False), ("Ship to state: Karnataka", False)],
+)
+def test_supplier_state_is_compared_only_to_supplier_gstin(section, mismatch):
+    additional = "GSTIN: 27AAPFU0939F1ZV\n" + section
+    assert ("gstin_state_mismatch" in codes(additional=additional)) == mismatch

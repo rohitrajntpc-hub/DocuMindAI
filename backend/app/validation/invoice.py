@@ -12,6 +12,21 @@ GSTIN = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[A-Z0-9]$")
 CENTS = Decimal("0.01")
 MAX_MONEY = Decimal("9999999999999999.99")
 CURRENCY_PREFIX = re.compile(r"^(INR|USD|EUR|GBP|₹|\$|€|£)\s*", re.I)
+# State codes used by the GST e-invoice supplier-state field.
+GST_STATES = {
+    name: f"{code:02d}"
+    for code, name in enumerate((
+        "", "jammuandkashmir", "himachalpradesh", "punjab", "chandigarh", "uttarakhand",
+        "haryana", "delhi", "rajasthan", "uttarpradesh", "bihar", "sikkim",
+        "arunachalpradesh", "nagaland", "manipur", "mizoram", "tripura", "meghalaya",
+        "assam", "westbengal", "jharkhand", "odisha", "chhattisgarh", "madhyapradesh",
+        "gujarat", "damananddiu", "dadraandnagarhavelianddamananddiu", "maharashtra",
+        "", "karnataka", "goa", "lakshadweep", "kerala", "tamilnadu", "puducherry",
+        "andamanandnicobarislands", "telangana", "andhrapradesh", "ladakh",
+    ))
+    if name
+}
+GST_STATES.update({"odissa": "21", "orissa": "21", "newdelhi": "07", "pondicherry": "34"})
 SYMBOL_CURRENCIES = {
     "₹": {"INR"},
     "€": {"EUR"},
@@ -128,6 +143,11 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
     india = locale == "IN"
     if gstin and india and not valid_gstin(gstin):
         flag("gstin_checksum", "vendor_gstin", "GSTIN format or check digit is invalid.")
+    elif gstin and india:
+        state = normalize(value(fields.supplier_state))
+        state_code = state if state in GST_STATES.values() else GST_STATES.get(state)
+        if state_code and state_code != gstin[:2]:
+            flag("gstin_state_mismatch", "vendor_gstin", "GSTIN differs from the printed supplier state.")
     if vendor:
         flag(
             "vendor_unverified",

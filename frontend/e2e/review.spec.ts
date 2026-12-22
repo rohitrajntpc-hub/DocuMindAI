@@ -79,7 +79,7 @@ test("sign up, sign in, upload, review and approve an invoice", async ({ page, r
     mimeType: "application/pdf",
     buffer: invoicePdf(),
   });
-  await expect(page.getByText("Document uploaded.")).toBeVisible();
+  await expect(page.getByText("Document uploaded. Processing pending.")).toBeVisible();
   const edit = page.getByRole("button", { name: "Confirm", exact: true });
   await expect(edit).toBeVisible({ timeout: 65_000 });
   await edit.click();

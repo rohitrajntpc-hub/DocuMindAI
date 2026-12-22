@@ -318,7 +318,7 @@ export function Documents({
       setActive(document);
       writeWorkspace(view, selected, document.id);
       setRevision((current) => current + 1);
-      setStatus(replace ? "New version uploaded." : "Document uploaded.");
+      setStatus(replace ? "New version uploaded. Processing pending." : "Document uploaded. Processing pending.");
     } catch (problem) {
       feedback(problem);
     } finally {

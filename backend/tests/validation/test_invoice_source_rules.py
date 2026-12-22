@@ -1,0 +1,42 @@
+"""Independent extraction and validation regressions for source-backed invoice rules."""
+import pytest
+
+from app.extraction.providers import LocalProvider
+from app.validation.invoice import validate
+
+BASE = """INVOICE
+Vendor: Synthetic Components
+Invoice Number: NEW-901
+Invoice Date: 2026-02-10
+Due Date: 2026-03-10
+Currency: {currency}
+Subtotal: {subtotal}
+Tax Amount: 0.00
+Total: {total}
+{additional}
+Description | Qty | Unit Price | Amount
+{lines}
+"""
+
+
+def codes(lines="Parts | 2 | 4.00 | 8.00", *, currency="INR", total="8.00",
+          subtotal="8.00", additional=""):
+    fields = LocalProvider().extract([BASE.format(
+        lines=lines, currency=currency, total=total, subtotal=subtotal, additional=additional,
+    )])
+    snapshot = fields.model_dump()
+    result = validate(fields, "IN")
+    assert fields.model_dump() == snapshot
+    return {issue.code for issue in result.issues}
+
+
+@pytest.mark.parametrize(
+    ("declared", "printed", "mismatch"),
+    [("half up", "8.00", True), ("half up", "8.01", False),
+     ("half even", "8.00", False), ("", "8.00", False)],
+)
+def test_declared_rounding_controls_line_check(declared, printed, mismatch):
+    label = f"Line rounding: {declared}" if declared else ""
+    observed = codes(f"Parts | 0.5 | 16.01 | {printed}", total=printed,
+                     subtotal=printed, additional=label)
+    assert ("line_mismatch" in observed) == mismatch

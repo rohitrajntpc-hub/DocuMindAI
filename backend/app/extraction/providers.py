@@ -22,6 +22,7 @@ GEMINI_PROMPT = (
 )
 
 FIELD_NAMES = {
+    "line_rounding": r"(?:Line rounding|Line rounding method)",
     "vendor_name": r"Vendor(?: Name)?|Supplier|Sold by",
     "vendor_gstin": r"(?:Vendor )?GSTIN",
     "invoice_number": r"Invoice (?:No\.?|Number|ID|#)",

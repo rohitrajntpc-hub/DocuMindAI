@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation, localcontext
+from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN, ROUND_HALF_UP, localcontext
 
 from app.extraction.schema import ExtractedValue, InvoiceFields
 
@@ -152,6 +152,9 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
         flag("tax_mismatch", "tax_amount", "GST components differ from the stated tax.")
     if india and amounts["igst"] and (amounts["cgst"] or amounts["sgst"]):
         flag("mixed_gst", "tax_amount", "IGST appears alongside a CGST or SGST charge.", "warning")
+    policy = value(fields.line_rounding).lower()
+    half_up = re.match(r"^half[- ]up\b", policy) is not None
+    rounding = ROUND_HALF_UP if half_up else ROUND_HALF_EVEN
     line_totals = []
     for index, line in enumerate(fields.line_items or [], start=1):
         quantity = parse_quantity(value(line.quantity))
@@ -176,7 +179,7 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
         if quantity is not None and price is not None and line_total is not None:
             with localcontext() as context:
                 context.prec = 40
-                expected_total = (quantity * price).quantize(CENTS)
+                expected_total = (quantity * price).quantize(CENTS, rounding=rounding)
             if expected_total != line_total:
                 flag(
                     "line_mismatch",

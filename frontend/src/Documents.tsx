@@ -41,12 +41,14 @@ export function Documents({
   email,
   userId,
   onSignOut,
+  onOrganizationNameChange,
 }: {
   organizations: Organization[];
   token: string;
   email?: string;
   userId?: string;
   onSignOut?: () => void;
+  onOrganizationNameChange?: (id: string, name: string) => void;
 }) {
   const [selected, setSelected] = useState(organizations[0]?.id ?? "");
   const organization = organizations.find((org) => org.id === selected);
@@ -450,6 +452,7 @@ export function Documents({
             />
           ) : view === "settings" ? (
             <Settings
+              onOrganizationNameChange={(name) => onOrganizationNameChange?.(selected, name)}
               key={selected}
               organization={selected}
               token={token}

@@ -170,6 +170,17 @@ export function App() {
           email={user.email}
           userId={user.id}
           onSignOut={signOut}
+          onOrganizationNameChange={(id, name) =>
+            setUser(
+              (current) =>
+                current && {
+                  ...current,
+                  organizations: current.organizations.map((organization) =>
+                    organization.id === id ? { ...organization, name } : organization,
+                  ),
+                },
+            )
+          }
         />
         <Feedback error={error} />
       </>

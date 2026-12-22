@@ -21,11 +21,13 @@ export function Settings({
   token,
   canAdminister,
   canReport,
+  onOrganizationNameChange,
 }: {
   organization: string;
   token: string;
   canAdminister: boolean;
   canReport: boolean;
+  onOrganizationNameChange?: (name: string) => void;
 }) {
   const [tab, setTab] = useState<(typeof tabs)[number]>("Organization");
   const [thresholdError, setThresholdError] = useState("");
@@ -83,7 +85,11 @@ export function Settings({
     setMessage("");
     setError("");
     try {
-      await send(path, body, method);
+      const response = await send(path, body, method);
+      if (path === org + "/settings") {
+        const saved = (await response.json()) as Policy;
+        onOrganizationNameChange?.(saved.name);
+      }
       setMessage("Saved.");
       await refresh();
     } catch (problem) {

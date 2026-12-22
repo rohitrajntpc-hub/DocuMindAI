@@ -11,7 +11,7 @@ from app.extraction.celery_app import celery
 from app.extraction.jobs import available, claim, finish
 from app.extraction.models import ProcessingJob
 from app.extraction.providers import GeminiProvider, LLMProvider, LocalProvider, redact
-from app.extraction.text import ExtractionError
+from app.extraction.text import ExtractionError, OcrTimeout
 from app.extraction.workflow import run
 from app.identity.models import Organization
 from app.identity.repository import engine
@@ -78,7 +78,10 @@ def process(job_id: str, org_id: str) -> None:
         result = run(path, version.mime_type, provider)
     except ExtractionError as exc:
         with Session(engine()) as db:
-            finish(db, identity, organization_id, lease_id, error=str(exc))
+            finish(
+                db, identity, organization_id, lease_id, error=str(exc),
+                retry=isinstance(exc, OcrTimeout),
+            )
         return
     except (SoftTimeLimitExceeded, OSError):
         with Session(engine()) as db:

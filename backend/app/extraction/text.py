@@ -15,6 +15,10 @@ class ExtractionError(Exception):
     pass
 
 
+class OcrTimeout(ExtractionError):
+    pass
+
+
 def run_ocr(path: Path) -> str:
     try:
         data = subprocess.run(
@@ -23,6 +27,8 @@ def run_ocr(path: Path) -> str:
             capture_output=True,
             timeout=OCR_TIMEOUT,
         )
+    except subprocess.TimeoutExpired as exc:
+        raise OcrTimeout("ocr_timeout") from exc
     except (OSError, subprocess.SubprocessError) as exc:
         raise ExtractionError("ocr_unavailable") from exc
     return data.stdout.decode("utf-8", errors="replace").strip()[:MAX_PAGE_CHARS]

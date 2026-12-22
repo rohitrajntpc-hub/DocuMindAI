@@ -164,6 +164,8 @@ def test_pipeline_mocked_gemini_rejects_invalid_output_and_preserves_supported_e
         ("invalid-document", "failed", "invalid_pdf"),
         ("unexpected", "queued", "processing_error"),
         ("last-attempt", "failed", "processing_timeout"),
+        ("ocr-timeout", "queued", "ocr_timeout"),
+        ("ocr-timeout-exhausted", "failed", "ocr_timeout"),
     ],
 )
 def test_pipeline_worker_terminal_or_retry_transition_keeps_document_consistent(
@@ -175,15 +177,24 @@ def test_pipeline_worker_terminal_or_retry_transition_keeps_document_consistent(
         user, _ = identity(db, org, settings)
         document = upload(db, settings, org.id, user.id, "worker.pdf", BytesIO(invoice_pdf(25)))
         job = db.scalar(select(ProcessingJob))
-        if case == "last-attempt":
+        if case in {"last-attempt", "ocr-timeout-exhausted"}:
             job.attempts = 2
             db.commit()
         identity_ = job.id
     monkeypatch.setattr(tasks, "engine", lambda: database)
     monkeypatch.setattr(tasks, "Settings", lambda: settings)
 
+    if case.startswith("ocr-timeout"):
+
+        def timeout(*args, **kwargs):
+            raise text.subprocess.TimeoutExpired("tesseract", text.OCR_TIMEOUT)
+
+        monkeypatch.setattr(text.subprocess, "run", timeout)
+
     def work(path, mime, provider):
         assert path.is_file() and isinstance(provider, LocalProvider)
+        if case.startswith("ocr-timeout"):
+            text.run_ocr(path)
         error = {
             "soft-limit": SoftTimeLimitExceeded(),
             "io": OSError("Synthetic issue"),

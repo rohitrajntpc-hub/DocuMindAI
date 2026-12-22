@@ -176,6 +176,8 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
             )
         if line_total is None:
             flag("invalid_money", f"line_items.{index}.total", "Line total is missing or invalid.")
+        if any(amount is not None and amount < 0 for amount in (price, line_total)):
+            flag("negative_line", f"line_items.{index}", "Check the negative line amount.", "warning")
         if line_total is not None:
             line_totals.append(line_total)
         if quantity is not None and price is not None and line_total is not None:

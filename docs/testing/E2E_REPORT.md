@@ -37,7 +37,9 @@ The 18 evidence cases were B403, B407, B410, B411, B419, B422, B431, B434, B438,
 
 Final backend regression passed 359 tests with two dependency warnings in 242.69 seconds. Ruff, mypy and all five standalone corpus-harness tests passed.
 
-The three earlier deterministic fixes were confirmed by re-scoring the saved 300-document baseline and final after checkpoints. The 100-document Gemini run was skipped because the key was absent from the PowerShell environment, local .env and QA worker. Gemini accuracy, hallucination, calibration and the scan gap are unmeasured. See the [benchmark comparison](../benchmark/FIX_COMPARISON.md).
+The three earlier deterministic fixes were confirmed by re-scoring the saved 300-document baseline and final after checkpoints. The historical audit skipped Gemini because the key was absent. The follow-up measured the configured provider on a new 100-document set. See the [live Gemini report](GEMINI_100_REPORT.md). See the [benchmark comparison](../benchmark/FIX_COMPARISON.md).
+
+See the [OCR, negative fixtures and 40 new validation faults follow-up](OCR_VALIDATION_FOLLOWUP.md).
 
 ## Segments
 

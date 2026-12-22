@@ -4,7 +4,7 @@ Audited against the original DocuMind AI brief and refreshed from the benchmark 
 
 ## Completion estimate
 
-Each milestone feature row carries equal weight. DONE (tested) and DONE (untested) score 1, PARTIAL scores 0.5, and MISSING and FAKE score 0. Inventory and security rows provide evidence and do not add a second score. V2 runtime features are excluded. Percentages are scope estimates rather than deployment readiness.
+**Completion % = 100 × (DONE tested + DONE untested + 0.5 × PARTIAL) ÷ total in-scope milestone feature rows.** MISSING and FAKE are included in the denominator and score zero. Every feature row has equal weight. The frontend page, database table, role and security inventories provide evidence without additional points. V2 runtime is outside the scope. The tested count is shown separately. These are scope estimates.
 
 - **MVP (M0–M6) 77.1%** (27/35 points, 20/35 marked DONE and tested).
 - **V1 cumulative (M0–M8) 78.8%** (31.5/40 points, 24/40 marked DONE and tested).
@@ -34,13 +34,13 @@ Classification moved from DONE to PARTIAL after the live corpus showed 11 mislab
 | Digital PDF, scanned PDF/image, OCR and corrupt input | M3 | DONE (tested) | tests/extraction/test_workflow.py | The live corpus exercised real raster PDF and image OCR and corrupt and encrypted PDF handling. OCR accuracy and classification limits are scored separately. |
 | Invoice, PO, receipt, contract and other classification | M3 | PARTIAL | Generated PDF tests and the 172-file API corpus | The corpus recorded 11 classification misses on scanned receipts and rotated photos. |
 | Swappable provider, structured validation, timeout and fallback | M3 | DONE (tested) | tests/extraction/test_workflow.py | Gemini HTTP and timeout fixtures are mocked. Local fallback is exercised. |
-| Live Gemini provider and default provider selection | M3 | PARTIAL | Adapter source and mocked provider cases | Local extraction is active. The 100-document Gemini run was skipped because the key is absent from PowerShell, .env and the QA worker. |
+| Live Gemini provider and default provider selection | M3 | PARTIAL | Live 100-invoice benchmark and provider regression | Gemini processed 85/100 after one retry of first-pass fallbacks. The tenant-level opt-in and remaining local fallbacks keep this row Partial. |
 | Invoice fields, evidence positions and line-item extraction | M3 | PARTIAL | tests/extraction with generated invoice PDF and mocked provider | Header and clearly labeled four-column table values preserve page evidence. Arbitrary layouts, bbox coverage and confidence calibration remain incomplete. |
 | Normalized extracted fields and invoice lines | M3 | DONE (tested) | tests/deployment/test_normalized_data.py, worker and live API tests | Migration backfills source and reviewed data. Transactional writes, signed-in tenant reads and Decimal amounts covered. |
 | OpenCV and pytesseract preprocessing stack | M3 | MISSING | Dependency and OCR-path inventory | Pillow plus the Tesseract CLI are used. |
 | Automatic PO matching and risk assessment in processing | M3 | DONE (tested) | tests/purchasing, tests/validation/test_risk.py, tests/review and UI checks | Worker stores deterministic risk levels and reasons after PO and duplicate checks. High-risk invoices stay in human review. |
 | Decimal money, transaction writes, rounding and no silent correction | M4 | DONE (tested) | tests/validation, tests/audit/test_finance.py, PO regressions | PostgreSQL Numeric and Python Decimal. Reviewed edits are explicit. |
-| Required fields, date logic, invoice rules, GSTIN and taxes | M4 | PARTIAL | tests/validation and repeatable Decimal fixtures | The frozen benchmark detected 16/16 injected faults after fixes. Clean financial false positives and independent tax-rate determination remain open. |
+| Required fields, date logic, invoice rules, GSTIN and taxes | M4 | PARTIAL | tests/validation and repeatable Decimal fixtures | The frozen benchmark detected 16/16 injected faults after fixes. The independent 40-document fault set detected 6/40. Rounding-policy, currency-symbol, state-code and duplicate-line checks remain incomplete. |
 | Vendor verification and locale settings | M4 | PARTIAL | tests/reporting, vendor and PO tests | Uses tenant vendor register. External authoritative verification is unavailable. |
 | Exact and potential duplicate detection, reason and confidence | M4 | DONE (tested) | tests/validation and tests/security | The frozen benchmark found 4/4 duplicate pairs via document warnings. Tenant and version scope are tested. Confidence remains a fixed rule weight. |
 | Edits with history, confirmation, approvals and comments | M5 | DONE (tested) | tests/review, role tests and browser workflow | Written changes record actor, time, and old and new values. |
@@ -198,4 +198,4 @@ The runtime scan found no user-facing analytics or invoice records presented as 
 | P2 | Hardening | Run hosted CI and representative load, upload boundary, backup/restore and disaster recovery checks. |
 
 [Corpus failure audit](testing/E2E_REPORT.md) · [Deterministic benchmark comparison](benchmark/FIX_COMPARISON.md) · [Deferred scope and reasons](DEFERRED.md) · [Known defects and deployment findings](KNOWN_ISSUES.md)
-[Security test report](SECURITY_TEST_REPORT.md) · [Live Gemini status](GEMINI_LIVE_TEST_REPORT.md) · [Database inventory](database/README.md) · [Production deployment guide](deployment/README.md)
+[Security test report](SECURITY_TEST_REPORT.md) · [Live Gemini 100-document report](testing/GEMINI_100_REPORT.md) · [Database inventory](database/README.md) · [Production deployment guide](deployment/README.md)

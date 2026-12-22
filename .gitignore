@@ -12,3 +12,6 @@ storage/
 playwright-report/
 test-results/
 .coverage*
+
+/benchmark_data/
+/benchmark_results/

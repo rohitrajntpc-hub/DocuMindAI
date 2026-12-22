@@ -163,3 +163,22 @@ def test_local_invoice_table_preserves_values_and_source_evidence(tmp_path: Path
     assert lines[0].total is not None and lines[0].total.value == "25.00"
     assert lines[0].total.evidence.page == 1
     assert "A4 paper | 2 | 12.50 | 25.00" in lines[0].total.evidence.snippet
+
+
+def test_invoice_recognizes_billing_labels_packed_by_ocr(tmp_path: Path) -> None:
+    path = tmp_path / "billing.pdf"
+    create_pdf(
+        path,
+        "Commercial invoice\nSupplier: Fixture Trading Invoice ID: QZ-812\n"
+        "Issued on: 2025-11-09 Payment due: 2025-11-02\nCurrency: INR\n"
+        "Subtotal: 300.00\nTax Amount: 54.00\nAmount due: 366.75",
+    )
+    output = run(path, "application/pdf", LocalProvider())
+    assert output["document_type"] == "invoice"
+    fields = output["fields"]
+    assert fields.vendor_name and fields.vendor_name.value == "Fixture Trading"
+    assert fields.invoice_number and fields.invoice_number.value == "QZ-812"
+    assert fields.invoice_date and fields.invoice_date.value == "2025-11-09"
+    assert fields.due_date and fields.due_date.value == "2025-11-02"
+    assert fields.total and fields.total.value == "366.75"
+    assert fields.invoice_number.evidence.snippet == "Invoice ID: QZ-812"

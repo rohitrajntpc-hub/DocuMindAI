@@ -29,13 +29,21 @@ def classify(state: ExtractionState) -> dict[str, object]:
     first_page = state["pages"][0][:3000]
     headings = (
         ("purchase_order", r"purchase\s+order"),
-        ("invoice", r"(?:tax\s+)?invoice"),
+        (
+            "invoice",
+            r"(?:(?:tax|commercial|sales|pro forma)\s+)?invoice"
+            r"(?=\s*$|[ \t]+[/–-]|[ \t]+page\b)",
+        ),
         ("receipt", r"(?:payment\s+)?receipt"),
         ("contract", r"(?:service\s+)?(?:agreement|contract)"),
     )
     for kind, pattern in headings:
         if re.search(rf"(?im)^\s*{pattern}\b", first_page):
             return {"document_type": kind}
+    has_invoice_id = re.search(r"(?i)\binvoice[ \t]+(?:number|id|no\.?|#)[ \t]*[:#]", first_page)
+    has_amount = re.search(r"(?im)^\s*(?:subtotal|tax amount|grand total)[ \t]*:", first_page)
+    if has_invoice_id and has_amount:
+        return {"document_type": "invoice"}
     return {"document_type": "other"}
 
 

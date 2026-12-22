@@ -14,21 +14,28 @@ PROMPT = (
 )
 
 FIELD_NAMES = {
-    "vendor_name": r"Vendor(?: Name)?",
+    "vendor_name": r"Vendor(?: Name)?|Supplier|Sold by",
     "vendor_gstin": r"(?:Vendor )?GSTIN",
-    "invoice_number": r"Invoice (?:No\.?|Number|#)",
-    "invoice_date": r"Invoice Date|Date",
-    "due_date": r"Due Date",
+    "invoice_number": r"Invoice (?:No\.?|Number|ID|#)",
+    "invoice_date": r"Invoice Date|Issued on|Billing date|Date",
+    "due_date": r"Due Date|Payment due|Pay by",
     "po_number": r"(?:PO|Purchase Order) (?:No\.?|Number|#)",
     "subtotal": r"Sub\s*total",
     "tax_amount": r"Total Tax|Tax Amount|Tax",
     "cgst": r"CGST",
     "sgst": r"SGST",
     "igst": r"IGST",
-    "total": r"Grand Total|Invoice Total|Total",
+    "total": r"Grand Total|Invoice Total|Amount due|Total",
     "currency": r"Currency",
     "payment_terms": r"Payment Terms",
 }
+
+
+LABELS = re.compile(
+    r"(?<!\S)(?:" + "|".join(f"(?P<{name}>{labels})" for name, labels in FIELD_NAMES.items())
+    + r")[ \t]*[:#][ \t]*",
+    re.IGNORECASE,
+)
 
 
 class LLMProvider(Protocol):
@@ -80,18 +87,30 @@ class LocalProvider:
 
     def extract(self, pages: list[str]) -> InvoiceFields:
         fields: dict[str, ExtractedValue] = {}
-        for key, label in FIELD_NAMES.items():
-            pattern = re.compile(rf"^[ \t]*(?:{label})[ \t]*[:#][ \t]*(\S[^\r\n]*)", re.I | re.M)
-            for index, text in enumerate(pages, start=1):
-                match = pattern.search(text)
-                if match:
+        for index, page in enumerate(pages, start=1):
+            for raw_line in page.splitlines():
+                line = raw_line.strip()
+                if not LABELS.match(line):
+                    continue
+                matches = list(LABELS.finditer(line))
+                for position, match in enumerate(matches):
+                    key = match.lastgroup
+                    end = (
+                        matches[position + 1].start()
+                        if position + 1 < len(matches)
+                        else len(line)
+                    )
+                    value = line[match.end():end].strip()
+                    if key is None or key in fields or not value:
+                        continue
                     fields[key] = ExtractedValue(
-                        value=match[1].strip()[:250],
+                        value=value[:250],
                         evidence=Evidence(
-                            page=index, snippet=match[0].strip()[:400], confidence=0.7
+                            page=index,
+                            snippet=line[match.start():end].strip()[:400],
+                            confidence=0.7,
                         ),
                     )
-                    break
         invoice = InvoiceFields.model_validate(fields)
         invoice.line_items = local_line_items(pages)
         return invoice

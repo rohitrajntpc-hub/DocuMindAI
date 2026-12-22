@@ -63,3 +63,19 @@ def test_line_items_flag_invalid_numbers_without_changing_source() -> None:
         "line_items.1.total",
     }
     assert fields.model_dump() == before
+
+
+def test_incomplete_financial_inputs_report_checks_that_cannot_run() -> None:
+    fields = InvoiceFields(
+        invoice_date=field("2025-03-15"),
+        total=field("125.00"),
+        currency=field("INR"),
+    )
+    facts = validate(fields, "IN")
+    missing = {issue.field for issue in facts.issues if issue.code == "field_missing"}
+    assert missing >= {"subtotal", "tax_amount", "vendor_gstin", "due_date"}
+    assert not {issue.code for issue in facts.issues} & {
+        "gstin_checksum", "due_before_invoice", "tax_mismatch", "total_mismatch",
+    }
+    assert facts.total == Decimal("125.00")
+    assert fields.tax_amount is None

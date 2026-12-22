@@ -94,6 +94,24 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
     for name in required:
         if not value(getattr(fields, name)):
             flag("required", name, "This field is needed to verify the invoice.")
+    # Optional values can be genuinely absent. Explain which checks cannot be completed
+    # without treating an absent value as evidence of a mismatch.
+    total_inputs = ("subtotal", "tax_amount", "total")
+    if any(value(getattr(fields, name)) for name in total_inputs):
+        for name in total_inputs[:2]:
+            if not value(getattr(fields, name)):
+                flag("field_missing", name, "Missing value prevents checking the total.", "warning")
+    if value(fields.invoice_date) and not value(fields.due_date):
+        flag("field_missing", "due_date", "Due date is unavailable for comparison.", "warning")
+    gst_parts = ("cgst", "sgst", "igst")
+    gst_expected = value(fields.currency).upper() == "INR" or any(
+        value(getattr(fields, name)) for name in gst_parts
+    )
+    if locale == "IN" and gst_expected and not value(fields.vendor_gstin):
+        flag("field_missing", "vendor_gstin", "GSTIN is unavailable for checksum.", "warning")
+    if locale == "IN" and gst_expected and (parse_money(value(fields.tax_amount)) or 0) > 0:
+        if not any(value(getattr(fields, name)) for name in gst_parts):
+            flag("field_missing", "tax_components", "GST components are unavailable.", "warning")
     vendor = value(fields.vendor_name)
     gstin = value(fields.vendor_gstin)
     india = locale == "IN"

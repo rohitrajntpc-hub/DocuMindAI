@@ -119,7 +119,7 @@ def process(doc, roles, org, output, prefix):
                         files={"file": (name, handle, mimetypes.guess_type(name)[0] or "application/octet-stream")})
                 state["upload_http"] = 201 if payload else status
                 if not payload:
-                    state["errors"] = [] if expected and 400 <= status < 500 else ["upload_error"]
+                    state["errors"] = [] if expected and status in {400, 413, 415, 422} else ["upload_error"]
                     state["terminal"] = True
                     return state
                 state["document_id"] = payload["id"]
@@ -138,7 +138,12 @@ def process(doc, roles, org, output, prefix):
         findings = accountant.request("GET", path + "/findings")
         state["findings"] = findings
         if expected:
-            state["errors"] = ["accepted_before_reject"] if extraction["status"] == "failed" else ["invalid_accepted"]
+            clean_rejection = (
+                expected == "pipeline_reject"
+                and extraction["status"] == "failed"
+                and extraction.get("outcome") in {"invalid_pdf", "encrypted_pdf"}
+            )
+            state["errors"] = [] if clean_rejection else ["invalid_accepted"]
         elif extraction["status"] == "failed":
             state["errors"] = ["pipeline_failure"]
         else:

@@ -86,3 +86,15 @@ See the [baseline report](BENCHMARK_REPORT.md) and [after report](AFTER_REPORT.m
 ## Regression verification
 
 The new tests failed before their respective fixes. Full backend suites passed on the five successive revisions with 353, 354, 355, 356, and 357 tests. The final frontend suite passed 50 tests and Chrome Playwright passed 7. Ruff and mypy passed on the final source. The worker reported both Gemini key and model unset.
+
+## Independent checkpoint re-score
+
+The scorer ran again on separate copies of the saved baseline and final after records. Each run scored 6,336 field observations on the same 300 documents. The original report and checkpoint files were preserved.
+
+| Regression | Baseline | Final after | Verified scope |
+| --- | ---: | ---: | --- |
+| Injected financial faults detected | 10/16 | 16/16 | All six earlier misses are covered. The after set still has 32/161 clean documents with predefined financial false positives. |
+| Duplicate warnings on positive cases | 1/4 | 4/4 | Observed document-level recall on four labeled positive cases. |
+| Exact digital receipt fields | 0/136 | 102/136 | The all-null receipt path is fixed. 34 field comparisons remain incorrect across the 17 digital receipts. |
+
+The follow-up 100-document Gemini run was skipped after checking that the key was absent in PowerShell, local .env and the QA worker. There are no Gemini field-accuracy, hallucination, calibration or scanned-versus-digital results for this run.

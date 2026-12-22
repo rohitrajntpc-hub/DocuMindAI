@@ -1,14 +1,16 @@
 # Completion status
 
-Audited from `de05463` against the original attached DocuMind AI brief and refreshed after the risk, approvals, and security priorities. This checklist reflects the changes and tests from this audit. All reference data in the component tests is synthetic.
+Audited against the original DocuMind AI brief and refreshed from the benchmark checkpoints, isolated browser/API corpus and OCR recovery tests. All reference data in the component tests is synthetic.
 
 ## Completion estimate
 
 Each milestone feature row carries equal weight. DONE (tested) and DONE (untested) score 1, PARTIAL scores 0.5, and MISSING and FAKE score 0. Inventory and security rows provide evidence and do not add a second score. V2 runtime features are excluded. Percentages are scope estimates rather than deployment readiness.
 
-- **MVP (M0–M6) 78.6%** (27.5/35 points, 21/35 fully tested).
-- **V1 cumulative (M0–M8) 80.0%** (32/40 points, 25/40 fully tested).
-- **Overall (M0–M9) 80.2%** (38.5/48 points, 28/48 fully tested).
+- **MVP (M0–M6) 77.1%** (27/35 points, 20/35 marked DONE and tested).
+- **V1 cumulative (M0–M8) 78.8%** (31.5/40 points, 24/40 marked DONE and tested).
+- **Overall (M0–M9) 79.2%** (38/48 points, 27/48 marked DONE and tested).
+
+Classification moved from DONE to PARTIAL after the live corpus showed 11 mislabeled scanned receipts and photos. The milestone denominators and scoring weights are unchanged. The dashboard page was verified separately in the page inventory.
 
 ## M0–M9 feature checklist
 
@@ -28,19 +30,19 @@ Each milestone feature row carries equal weight. DONE (tested) and DONE (unteste
 | Document size, path confinement and authorized signed download | M2 | DONE (tested) | tests/documents and tests/security | Configured small limit, path confinement and ticket expiry covered. Ticket is signed and bearer-bound. |
 | Local storage abstraction and ClamAV hook | M2 | PARTIAL | tests/documents: unavailable-scanner denial | Live scanner and optional container profile are unverified or absent. S3/MinIO adapters are outside local delivery. |
 | Search, filters, metadata, versions, preview and soft delete | M2 | DONE (tested) | tests/documents and Documents preview regression | Version browsing and preview isolation covered. |
-| Celery, Redis, LangGraph, progress, leases, idempotency and recovery | M3 | PARTIAL | tests/extraction and isolated Playwright | Exclusive claim and real queue covered. Per-stage timeouts and representative recovery matrix remain open. |
-| Digital PDF, scanned PDF/image, OCR and corrupt input | M3 | DONE (tested) | tests/extraction/test_workflow.py | Worker runs real image OCR. Scanned PDF branch uses a test double for OCR. |
-| Invoice, PO, receipt, contract and other classification | M3 | DONE (tested) | tests/extraction: five real generated PDFs | Deterministic heading classification. Layout diversity remains unmeasured. |
+| Celery, Redis, LangGraph, progress, leases, idempotency and recovery | M3 | PARTIAL | tests/extraction and isolated Playwright | Exclusive claim, bounded OCR timeout retry and worker restart recovery verified. Full per-stage timeout and recovery matrix remains open. |
+| Digital PDF, scanned PDF/image, OCR and corrupt input | M3 | DONE (tested) | tests/extraction/test_workflow.py | The live corpus exercised real raster PDF and image OCR and corrupt and encrypted PDF handling. OCR accuracy and classification limits are scored separately. |
+| Invoice, PO, receipt, contract and other classification | M3 | PARTIAL | Generated PDF tests and the 172-file API corpus | The corpus recorded 11 classification misses on scanned receipts and rotated photos. |
 | Swappable provider, structured validation, timeout and fallback | M3 | DONE (tested) | tests/extraction/test_workflow.py | Gemini HTTP and timeout fixtures are mocked. Local fallback is exercised. |
-| Live Gemini provider and default provider selection | M3 | PARTIAL | Adapter source and mocked provider cases | Live credential path unrun. Local extraction is default; the original brief names Gemini as default. |
+| Live Gemini provider and default provider selection | M3 | PARTIAL | Adapter source and mocked provider cases | Local extraction is active. The 100-document Gemini run was skipped because the key is absent from PowerShell, .env and the QA worker. |
 | Invoice fields, evidence positions and line-item extraction | M3 | PARTIAL | tests/extraction with generated invoice PDF and mocked provider | Header and clearly labeled four-column table values preserve page evidence. Arbitrary layouts, bbox coverage and confidence calibration remain incomplete. |
 | Normalized extracted fields and invoice lines | M3 | DONE (tested) | tests/deployment/test_normalized_data.py, worker and live API tests | Migration backfills source and reviewed data. Transactional writes, signed-in tenant reads and Decimal amounts covered. |
 | OpenCV and pytesseract preprocessing stack | M3 | MISSING | Dependency and OCR-path inventory | Pillow plus the Tesseract CLI are used. |
 | Automatic PO matching and risk assessment in processing | M3 | DONE (tested) | tests/purchasing, tests/validation/test_risk.py, tests/review and UI checks | Worker stores deterministic risk levels and reasons after PO and duplicate checks. High-risk invoices stay in human review. |
 | Decimal money, transaction writes, rounding and no silent correction | M4 | DONE (tested) | tests/validation, tests/audit/test_finance.py, PO regressions | PostgreSQL Numeric and Python Decimal. Reviewed edits are explicit. |
-| Required fields, date logic, invoice rules, GSTIN and taxes | M4 | PARTIAL | tests/validation and repeatable Decimal fixtures | Checksum, amount and component totals work. Independent tax-rate determination is incomplete. |
+| Required fields, date logic, invoice rules, GSTIN and taxes | M4 | PARTIAL | tests/validation and repeatable Decimal fixtures | The frozen benchmark detected 16/16 injected faults after fixes. Clean financial false positives and independent tax-rate determination remain open. |
 | Vendor verification and locale settings | M4 | PARTIAL | tests/reporting, vendor and PO tests | Uses tenant vendor register. External authoritative verification is unavailable. |
-| Exact and potential duplicate detection, reason and confidence | M4 | DONE (tested) | tests/validation and tests/security | Uses pg_trgm and preserves tenant/version scope. Confidence is a fixed rule weight. |
+| Exact and potential duplicate detection, reason and confidence | M4 | DONE (tested) | tests/validation and tests/security | The frozen benchmark found 4/4 duplicate pairs via document warnings. Tenant and version scope are tested. Confidence remains a fixed rule weight. |
 | Edits with history, confirmation, approvals and comments | M5 | DONE (tested) | tests/review, role tests and browser workflow | Written changes record actor, time, and old and new values. |
 | Rejection reason and reprocessing to usable review state | M5 | DONE (tested) | tests/review: rejection and new-version job | Required reason, version history, persisted actions and successful re-extraction exercised. |
 | Approval Center | M5 | DONE (tested) | Approval Center component tests and browser workflow | Role-aware confirmed queue backed by the documents endpoint. |
@@ -48,7 +50,7 @@ Each milestone feature row carries equal weight. DONE (tested) and DONE (unteste
 | DB-backed dashboard metrics, charts and audit filters | M6 | DONE (tested) | tests/metrics and frontend component suite | Real aggregation. Broader metric cohort validation remains open. |
 | Synthetic PDF, PNG, degraded scan and demo seed | M6 | PARTIAL | Explicit demo CLI fixture generation and real OCR test | Fixture generation executed. Optional demo account database seeding was not rerun. |
 | Invoices register and access to source review | M6 | DONE (tested) | tests/security, component fixture and Playwright | Uses tenant-scoped active invoices, reviewed source fields and exact Decimal strings. |
-| Frontend architecture and design requirements | M6 | PARTIAL | Component inventory and Vite build | React, TypeScript, Vite, Recharts and responsive CSS present. Specified frontend libraries, full sidebar routing and dark mode are missing. |
+| Frontend architecture and design requirements | M6 | PARTIAL | Component inventory and Vite build | React, TypeScript, Vite, Recharts and responsive CSS present. Sidebar routes, responsive layout and persistent light/dark/system theme were verified. Some specified frontend libraries and standalone detail workflows remain open. |
 | Vendors, purchase orders, manual and CSV receipts | M7 | DONE (tested) | tests/purchasing and purchasing components | Manual and CSV writes, scoped reads, early CSV body cap and order-list batching covered. |
 | Three-way quantity, receipt, price, tax and total discrepancies | M7 | DONE (tested) | tests/purchasing/test_po_match.py | Includes partial quantities, Decimal tax and total mismatches, and query-count regression. |
 | CSV/PDF reports and latest-version scope | M8 | DONE (tested) | tests/reporting and tests/security | Both formats exercised; exports use persisted active invoice totals. |
@@ -56,7 +58,7 @@ Each milestone feature row carries equal weight. DONE (tested) and DONE (unteste
 | Organization settings, members and external-AI opt-in/privacy | M8 | PARTIAL | tests/reporting, tests/auth and components | Tenant policy persists and adapter uses redaction hook. No credentialed provider privacy validation. |
 | Frontend unit/component tools, lints and TypeScript build | M9 | DONE (tested) | Vitest, ESLint, typecheck and Vite | HTTP fixture responses are used in component tests only. |
 | Playwright live browser workflow | M9 | DONE (tested) | Chrome on isolated Compose | Registration, MailHog verification, sign-in, upload, review, Approval Center, approval and invoice register. |
-| Concurrency, edge-case and representative performance testing | M9 | PARTIAL | Concurrent claim, query-count and extraction regressions | No production dataset, sustained load, real 25 MiB boundary or full retry matrix. |
+| Concurrency, edge-case and representative performance testing | M9 | PARTIAL | Concurrent claim, query-count and extraction regressions | 50 concurrent uploads and six worker-restart recoveries reached review. Sustained load, the exact upload boundary and the full retry matrix remain open. |
 | GitHub Actions workflow | M9 | DONE (untested) | CI YAML parse, dedicated security command and equivalent local steps | The dedicated security gate is configured. This checkout has no Git remote and there was no hosted run. |
 | Production Docker, TLS/SMTP, migrations and deployment/API docs | M9 | PARTIAL | Both Compose models validate; local QA started | Real production TLS, SMTP relay, failover and backup restore require an authorized environment. |
 | Structured logging, secrets and parameterized application queries | M9 | PARTIAL | Source scan and Settings/SMTP regressions | Parameterized ORM queries and masked database secret covered. Full logging redaction and historic secret rotation remain open. |
@@ -72,7 +74,7 @@ A workspace view counts as implemented when users can open it directly from navi
 | Login | M2 | DONE (tested) | Credentials component and browser | Authentication view. |
 | Registration | M2 | DONE (tested) | Browser registration and MailHog verification | Separate route. |
 | Forgot Password | M1 | DONE (tested) | Component email format and backend reset | Browser reset path unrun. |
-| Dashboard | M6 | PARTIAL | Analytics tab and real aggregation | No distinct dashboard route. |
+| Dashboard | M6 | DONE (tested) | Enterprise UI component test and Playwright | Dedicated workspace route with API-backed counts and risk summary. |
 | Documents | M2 | DONE (tested) | Documents component, backend and browser | List with search and pagination. |
 | Upload | M2 | PARTIAL | Picker, size tests and browser | Embedded in Documents. |
 | Document Details | M2 | PARTIAL | Components and document API | Embedded document detail panel. |
@@ -188,12 +190,12 @@ The runtime scan found no user-facing analytics or invoice records presented as 
 | P0 | MVP | Improve local item-table extraction, evidence bounding boxes, and OCR preprocessing. Verify scanned layouts. |
 | P1 | MVP | Complete configurable approval steps, role-aware field/line-item editing and evidence/decision history presentation. |
 | P1 | MVP | Move the remaining legacy JSON readers onto normalized storage after reconciling representative historical records. |
-| P1 | MVP | Finish standalone dashboard, upload, detail and review routes plus responsive navigation and theme. |
+| P1 | MVP | Complete standalone upload and a dedicated review page with full evidence. Verify the entire review workflow with keyboard navigation. |
 | P1 | V1 | Separate vendor, purchase-order and member management pages. Reconcile receipts consumed across different invoices. |
 | P1 | V1 | Verify decision email delivery and add durable retries for refused SMTP recipients. |
 | P1 | Hardening | Separate worker and migration database roles and coordinate rotation of the historic local database credential. |
 | P2 | Hardening | Verify live ClamAV, an authorized Gemini fixture, TLS and authenticated SMTP without sending real financial documents. |
 | P2 | Hardening | Run hosted CI and representative load, upload boundary, backup/restore and disaster recovery checks. |
 
-[Deferred scope and reasons](DEFERRED.md) · [Known defects and deployment findings](KNOWN_ISSUES.md)
+[Corpus failure audit](testing/E2E_REPORT.md) · [Deterministic benchmark comparison](benchmark/FIX_COMPARISON.md) · [Deferred scope and reasons](DEFERRED.md) · [Known defects and deployment findings](KNOWN_ISSUES.md)
 [Security test report](SECURITY_TEST_REPORT.md) · [Live Gemini status](GEMINI_LIVE_TEST_REPORT.md) · [Database inventory](database/README.md) · [Production deployment guide](deployment/README.md)

@@ -14,6 +14,31 @@ The isolated Compose project used a newly created PostgreSQL volume, five accoun
 
 The document result combines classification, known-absent fields, evidence support where a reference exists, changed printed money values and labeled validation faults. Known-present extraction misses are tracked separately. Files with no reference transcript are excluded from snippet verification. Wilson intervals are descriptive. Variants of the same document can be correlated.
 
+## Audit of the 37 original failures
+
+Each failed checkpoint appears in one category. The four synchronous upload rejections already passed the original run. The two valid worker rejections appear under test error because the runner marked them as failures.
+
+| Category | Count | Examples and evidence |
+| --- | ---: | --- |
+| Expected reject | 0 | No correctly scored rejection was in the failure set. Invalid suffix content, empty input, plain text and oversized input already passed. |
+| Real bug | 6 | katana-B180 through katana-B185 ended with `ocr_unavailable` and no retry. Four of the six reproduced a subprocess timeout with six simultaneous OCR requests at 0.75 CPU. The archived generic status does not identify the exact exception for each original failure. |
+| OCR limitation | 29 | 18 OCR evidence mismatches, chiefly misread GSTIN characters such as B403 and B447. Eight scanned receipt headings were lost in OCR, such as B462 and B468. Three rotated photos had degraded heading and metadata text, such as photo-1 and photo-3. |
+| Test error | 2 | corrupt returned `invalid_pdf` and locked returned `encrypted_pdf`. Both matched the declared pipeline-stage rejection. The original runner failed any file accepted by the upload endpoint, even when the worker rejected it correctly. |
+
+The 18 evidence cases were B403, B407, B410, B411, B419, B422, B431, B434, B438, B443, B446, B447, B455, B458, B482, B487, B491 and photo-2. The eight receipt classification cases were B462, B463, B466, B468, B472, B474, B478 and B480. The photo classification cases were photo-1, photo-3 and photo-5. Evidence still needs an exact normalized snippet on the recorded page.
+
+| Check | Verified result |
+| --- | --- |
+| Historical outcome | 135/172 pass and 37/172 fail |
+| Historical outcome after correcting the two scoring errors | 137/172 pass (79.7%, 95% Wilson CI 73.0%–85.0%) and 35/172 fail. The original checkpoints are preserved. |
+| OCR timeout root-cause fix | `543b5b0`. Tesseract deadlines now use the existing bounded worker retry. Two regression cases failed before the fix and passed after it. They check retry while attempts remain and terminal failure after the budget is exhausted. |
+| Corpus runner scoring fix | `34075c7`. Both negative fixtures and the rate-limit case failed as expected on the old runner. All five harness tests passed after the fix. |
+| Fresh API retest | 6/6 originally failed Katana files reached review and passed the runner checks with three concurrent clients. 6/6 negative inputs correctly rejected, four at upload and two at processing. The fresh run covered these 12 fixtures at normal CPU allocation. |
+
+Final backend regression passed 359 tests with two dependency warnings in 242.69 seconds. Ruff, mypy and all five standalone corpus-harness tests passed.
+
+The three earlier deterministic fixes were confirmed by re-scoring the saved 300-document baseline and final after checkpoints. The 100-document Gemini run was skipped because the key was absent from the PowerShell environment, local .env and QA worker. Gemini accuracy, hallucination, calibration and the scan gap are unmeasured. See the [benchmark comparison](../benchmark/FIX_COMPARISON.md).
+
 ## Segments
 
 | Dimension | Segment | Document assertions passed |

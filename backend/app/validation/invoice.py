@@ -166,6 +166,8 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
                 f"line_items.{index}.quantity",
                 "Quantity is missing or invalid.",
             )
+        if quantity == 0:
+            flag("zero_quantity", f"line_items.{index}.quantity", "Quantity is zero.", "warning")
         if price is None:
             flag(
                 "invalid_money",

@@ -40,3 +40,7 @@ def test_declared_rounding_controls_line_check(declared, printed, mismatch):
     observed = codes(f"Parts | 0.5 | 16.01 | {printed}", total=printed,
                      subtotal=printed, additional=label)
     assert ("line_mismatch" in observed) == mismatch
+
+
+def test_zero_quantity_flag_even_when_extending_to_zero():
+    assert "zero_quantity" in codes("Gift | 0.000 | 1.45 | 0.00", total="0.00", subtotal="0.00")

@@ -13,6 +13,14 @@ PROMPT = (
     "with each value. Preserve monetary values as strings."
 )
 
+# The model server rejects the full nested schema as a constrained decoder.
+# The response is still validated with InvoiceFields after JSON generation.
+GEMINI_PROMPT = (
+    PROMPT
+    + " Return a JSON object matching this JSON Schema: "
+    + json.dumps(InvoiceFields.model_json_schema(), separators=(",", ":"))
+)
+
 FIELD_NAMES = {
     "vendor_name": r"Vendor(?: Name)?|Supplier|Sold by",
     "vendor_gstin": r"(?:Vendor )?GSTIN",
@@ -135,12 +143,9 @@ class GeminiProvider:
             f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent",
             headers={"x-goog-api-key": self.key},
             json={
-                "systemInstruction": {"parts": [{"text": PROMPT}]},
+                "systemInstruction": {"parts": [{"text": GEMINI_PROMPT}]},
                 "contents": [{"parts": [{"text": source}]}],
-                "generationConfig": {
-                    "responseMimeType": "application/json",
-                    "responseJsonSchema": InvoiceFields.model_json_schema(),
-                },
+                "generationConfig": {"responseMimeType": "application/json"},
             },
             timeout=httpx.Timeout(25, connect=5),
         )

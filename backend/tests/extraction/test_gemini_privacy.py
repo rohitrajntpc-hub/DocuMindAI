@@ -19,7 +19,12 @@ def test_gemini_success_redacts_request_and_discards_unsupported_values(
     )
 
     def send(url: str, **kwargs: object) -> httpx.Response:
-        payload = str(kwargs["json"])
+        request = kwargs["json"]
+        assert request["generationConfig"] == {"responseMimeType": "application/json"}
+        instructions = request["systemInstruction"]["parts"][0]["text"]
+        assert "JSON Schema" in instructions
+        assert '"vendor_name"' in instructions
+        payload = str(request)
         assert "person@example.com" not in payload
         assert "12345678" not in payload
         assert "[redacted-email]" in payload

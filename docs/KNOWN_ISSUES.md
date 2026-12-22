@@ -11,3 +11,13 @@ These findings apply to the checkout and local Compose configuration exercised d
 | Medium | SMTP refusal backlog can still block later delivery when it fills a batch | A refused recipient no longer exposes its address or prevents the next eligible email in the same bounded batch. Refused rows remain pending. Ten older refusals can repeatedly occupy the ten-attempt limit. Durable retry scheduling and a terminal failure state require a schema and delivery policy decision. |
 | Low | Composite indexes for several tenant lookups are absent | The live PostgreSQL catalog lacks an index on `validation_issues(organization_id, invoice_id)`, an index ordered by `audit_logs(organization_id, created_at, id)`, and a pending-notification index ordered by creation time. The catalog confirms absence. Query cost and migration benefit at production scale were not measured. |
 | Low | Dependency and bundle warnings remain | Backend tests emit Starlette/AnyIO and LangGraph/LangChain deprecation warnings. The Vite build warns that the 529.62 kB minified JavaScript chunk exceeds 500 kB. Dependency upgrades and bundle splitting are separate changes. |
+
+## Findings from exploratory testing
+
+| Severity | Issue | Evidence and reason it remains open |
+|---|---|---|
+| Major | Invalid PDFs reach asynchronous processing | Corrupt and password-protected PDFs were accepted before failing in the worker. The UI now explicitly reports pending processing. Early structural rejection and file-specific recovery guidance remain open. See [human evidence](testing/HUMAN_TEST_REPORT.md). |
+| Major | OCR failures and weak classification on raster inputs | The corpus saw worker failures and classification mismatches on ordinary raster fixtures. Checkpoints preserve actual outcomes. No single root cause was verified across the affected fixtures. See [corpus results](testing/E2E_REPORT.md). |
+| Major | Review evidence can differ from the source | Some normalized snippets did not appear in the independent reference text. The results distinguish missing reference text from a mismatch. A fix requires separating OCR transcription errors from parser attribution. |
+| UX note | Membership setup requires the recipient to register first | The membership editor assigned roles to verified accounts for all three members. The initial setup does not provide a recipient invitation workflow. |
+| UX note | Audit review lacks complete actor labels and local time reconciliation | The interface shows unavailable identities and labels date filters UTC. IST and per-action report reconciliation were not verified. |

@@ -17,7 +17,7 @@ FIELD_NAMES = {
     "vendor_name": r"Vendor(?: Name)?|Supplier|Sold by",
     "vendor_gstin": r"(?:Vendor )?GSTIN",
     "invoice_number": r"Invoice (?:No\.?|Number|ID|#)",
-    "invoice_date": r"Invoice Date|Issued on|Billing date|Date",
+    "invoice_date": r"Invoice Date|Issued on|Billing date|Date of issue|Issue date|Date",
     "due_date": r"Due Date|Payment due|Pay by",
     "po_number": r"(?:PO|Purchase Order) (?:No\.?|Number|#)",
     "subtotal": r"Sub\s*total",

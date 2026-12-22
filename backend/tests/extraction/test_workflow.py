@@ -201,3 +201,16 @@ def test_digital_receipt_extracts_fields_without_an_invoice_number(tmp_path: Pat
     assert fields.vendor_name and fields.vendor_name.value == "Fixture Shop"
     assert fields.line_items is not None and len(fields.line_items) == 1
     assert fields.invoice_number is None
+
+
+def test_invoice_metadata_can_identify_a_document_without_a_title(tmp_path: Path) -> None:
+    path = tmp_path / "metadata.pdf"
+    create_pdf(
+        path,
+        "Invoice no: ZX-920\nDate of issue: 2025-04-09\nSeller: Fixture Company\n"
+        "Net amount: 410.00\nVAT: 50.00\nBalance payable: 460.00",
+    )
+    result = run(path, "application/pdf", LocalProvider())
+    assert result["document_type"] == "invoice"
+    number = result["fields"].invoice_number
+    assert number is not None and number.value == "ZX-920"

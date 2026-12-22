@@ -42,7 +42,12 @@ def classify(state: ExtractionState) -> dict[str, object]:
             return {"document_type": kind}
     has_invoice_id = re.search(r"(?i)\binvoice[ \t]+(?:number|id|no\.?|#)[ \t]*[:#]", first_page)
     has_amount = re.search(r"(?im)^\s*(?:subtotal|tax amount|grand total)[ \t]*:", first_page)
-    if has_invoice_id and has_amount:
+    has_issue_date = re.search(
+        r"(?im)^[ \t]*(?:invoice date|date of issue|issue date|issued on|billing date|date)"
+        r"[ \t]*:[ \t]*\d",
+        first_page,
+    )
+    if has_invoice_id and (has_issue_date or has_amount):
         return {"document_type": "invoice"}
     return {"document_type": "other"}
 

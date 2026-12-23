@@ -4,6 +4,7 @@ from datetime import date, datetime
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 
 from app.extraction.schema import ExtractedValue, InvoiceFields
+from app.validation.amount_words import rupees_in_words
 
 ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 MONEY = re.compile(r"^-?(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d{1,2})?$")
@@ -248,6 +249,10 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
     subtotal, tax, total = amounts["subtotal"], amounts["tax_amount"], amounts["total"]
     if subtotal is not None and tax is not None and total is not None and subtotal + tax != total:
         flag("total_mismatch", "total", "Subtotal plus tax differs from the invoice total.")
+    spelled_total = rupees_in_words(value(fields.total_in_words)) if currency == "INR" else None
+    if total is not None and spelled_total is not None and total != spelled_total:
+        flag("amount_words_mismatch", "total", "The amount in words differs from the figure.")
+
     rate_text = value(fields.gst_rate)
     if india and subtotal is not None and tax is not None and re.fullmatch(
         r"(?:100|[0-9]{1,2})(?:\.[0-9]{1,4})?\s*%", rate_text

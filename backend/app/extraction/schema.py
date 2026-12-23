@@ -52,4 +52,5 @@ class InvoiceFields(BaseModel):
     line_rounding: ExtractedValue | None = None
     supplier_state: ExtractedValue | None = None
     gst_rate: ExtractedValue | None = None
+    total_in_words: ExtractedValue | None = None
     line_items: list[LineItem] | None = Field(default=None, max_length=MAX_LINE_ITEMS)

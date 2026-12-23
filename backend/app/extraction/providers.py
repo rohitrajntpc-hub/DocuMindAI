@@ -24,6 +24,7 @@ GEMINI_PROMPT = (
 )
 
 FIELD_NAMES = {
+    "total_in_words": r"(?:Total|Amount|Invoice Total) In Words",
     "gst_rate": r"(?:Invoice )?GST Rate",
     "supplier_state": r"(?:Supplier|Vendor|Seller) State(?: Code)?",
     "line_rounding": r"(?:Line rounding|Line rounding method)",

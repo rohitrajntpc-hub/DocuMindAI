@@ -18,7 +18,7 @@ FieldValue = Annotated[str, StringConstraints(strip_whitespace=True, min_length=
 
 
 class Edits(BaseModel):
-    fields: dict[str, FieldValue | None] = Field(min_length=1, max_length=14)
+    fields: dict[str, FieldValue | None] = Field(min_length=1, max_length=len(service.EDITABLE))
 
 
 class DecisionInput(BaseModel):

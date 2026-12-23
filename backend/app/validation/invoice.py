@@ -310,6 +310,7 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
                 "invalid_quantity",
                 f"line_items.{index}.quantity",
                 "Quantity is missing or invalid.",
+                "warning",
             )
         if quantity == 0:
             flag("zero_quantity", f"line_items.{index}.quantity", "Quantity is zero.", "warning")
@@ -318,9 +319,15 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
                 "invalid_money",
                 f"line_items.{index}.unit_price",
                 "Unit price is missing or invalid.",
+                "warning",
             )
         if line_total is None:
-            flag("invalid_money", f"line_items.{index}.total", "Line total is missing or invalid.")
+            flag(
+                "invalid_money",
+                f"line_items.{index}.total",
+                "Line total is missing or invalid.",
+                "warning",
+            )
         if any(amount is not None and amount < 0 for amount in (price, line_total)):
             flag(
                 "negative_line", f"line_items.{index}", "Check the negative line amount.", "warning"
@@ -341,7 +348,7 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
         if sum(line_totals, Decimal(0)) != subtotal:
             flag("subtotal_mismatch", "subtotal", "Line totals differ from the stated subtotal.")
     if currency and not re.fullmatch(r"[A-Z]{3}", currency):
-        flag("currency_format", "currency", "Use a three-letter currency code.")
+        flag("currency_format", "currency", "Use a three-letter currency code.", "warning")
         currency = ""
     return InvoiceFacts(
         normalize(gstin or vendor), normalize(number), total, invoice_date, currency, tuple(issues)

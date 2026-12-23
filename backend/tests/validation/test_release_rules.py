@@ -41,3 +41,12 @@ def test_ocr_format_findings_are_advisory_and_arithmetic_remains_blocking():
     assert malformed["gstin_checksum"] == "warning"
     inconsistent = analyze("Subtotal: 100.00\nTax Amount: 0.00\nTotal: 102.00")
     assert inconsistent["total_mismatch"] == "error"
+
+
+def test_unreadable_line_amount_and_quantity_are_advisory():
+    issues = analyze(
+        "Subtotal: 10.00\nTax Amount: 0.00\nTotal: 10.00\n"
+        "Description | Qty | Unit Price | Amount\nWidget | unreadable | 1O.00 | 10.OO"
+    )
+    assert issues["invalid_quantity"] == "warning"
+    assert issues["invalid_money"] == "warning"

@@ -1,14 +1,15 @@
 """Release replay of 100 independently labeled clean invoices and 25 new faults."""
 import json
 import sys
-from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pymupdf
 
 from app.extraction.providers import LocalProvider
 from app.extraction.schema import InvoiceFields
-from app.extraction.workflow import run
+from app.extraction.text import extract_text
+from app.extraction.workflow import run, with_ocr_confidence
 from app.validation.invoice import validate
 from fresh_faults import gstin
 
@@ -19,24 +20,59 @@ def load(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def clean_case(case):
+    manifest, run_dir, source, doc = case
+    record = load(ROOT / run_dir / "records" / (doc["id"] + ".json"))
+    extraction = record.get("extraction") or {}
+    selected = extraction.get("document_type") == "invoice" and extraction.get("fields") is not None
+    fields = InvoiceFields.model_validate(extraction["fields"]) if selected else None
+    classification = extraction.get("document_type")
+    if "--refresh-ocr" in sys.argv and (doc.get("mode") == "scanned" or not selected):
+        path = ROOT / manifest / doc["file"]
+        mime = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg"}[path.suffix.lower()]
+        if fields is None:
+            result = run(path, mime, LocalProvider())
+            classification = result["document_type"]
+            selected = classification in {"invoice", "unclassified"}
+            fields = result["fields"] if selected else None
+        else:
+            original = fields
+            fields = with_ocr_confidence(original, extract_text(path, mime))
+            for before, after in zip(_values(original), _values(fields), strict=True):
+                assert before == after, "Validation replay must preserve extracted values"
+    issues = validate(fields, "IN" if doc["bucket"] == "gst_invoice" else "US").issues if fields else []
+    return {"id": doc["id"], "source": source, "selected": selected,
+            "document_type": classification,
+            "issues": sorted({(issue.code, issue.severity) for issue in issues})}
+
+
+def _values(fields):
+    data = fields.model_dump()
+    lines = data.pop("line_items") or []
+    for fields_by_name in (data, *lines):
+        for item in fields_by_name.values():
+            yield (
+                (item["value"], item["evidence"]["page"], item["evidence"]["snippet"])
+                if item is not None else None
+            )
+
+
 def clean():
     definitions = [
         ("gemini-100", "gemini-validation-100", "synthetic", 92),
         ("gemini-bucket-extension", "gemini-validation-buckets", "HF", 4),
         ("gemini-fatura", "gemini-validation-fatura", "FATURA", 4),
     ]
+    cases = []
     for manifest, run_dir, source, limit in definitions:
         docs = load(ROOT / manifest / "manifest.json")
         if source == "HF":
             docs = [doc for doc in docs if doc.get("audit_bucket") == "HF"]
-        for doc in docs[:limit]:
-            record = load(ROOT / run_dir / "records" / (doc["id"] + ".json"))
-            extraction = record.get("extraction") or {}
-            selected = extraction.get("document_type") == "invoice" and extraction.get("fields") is not None
-            fields = InvoiceFields.model_validate(extraction["fields"]) if selected else None
-            issues = validate(fields, "IN" if doc["bucket"] == "gst_invoice" else "US").issues if fields else []
-            print(json.dumps({"id":doc["id"], "source":source,"selected":selected,
-                "issues":sorted({(issue.code,issue.severity) for issue in issues})}),flush=True)
+        cases.extend((manifest, run_dir, source, doc) for doc in docs[:limit])
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        for result in executor.map(clean_case, cases):
+            print(json.dumps(result), flush=True)
 
 
 def faults():

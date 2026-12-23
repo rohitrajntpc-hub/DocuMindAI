@@ -248,6 +248,19 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
     subtotal, tax, total = amounts["subtotal"], amounts["tax_amount"], amounts["total"]
     if subtotal is not None and tax is not None and total is not None and subtotal + tax != total:
         flag("total_mismatch", "total", "Subtotal plus tax differs from the invoice total.")
+    rate_text = value(fields.gst_rate)
+    if india and subtotal is not None and tax is not None and re.fullmatch(
+        r"(?:100|[0-9]{1,2})(?:\.[0-9]{1,4})?\s*%", rate_text
+    ):
+        rate = Decimal(rate_text.rstrip("%").strip())
+        expected_tax = (subtotal * rate / 100).quantize(CENTS, rounding=ROUND_HALF_UP)
+        rounding_allowance = CENTS * max(0, len(fields.line_items or []) - 1)
+        if rate <= 100 and abs(tax - expected_tax) > rounding_allowance:
+            flag(
+                "gst_rate_mismatch", "tax_amount",
+                "Tax differs from the amount implied by the printed invoice GST rate.",
+            )
+
     tax_parts = [
         amount for name in ("cgst", "sgst", "igst") if (amount := amounts[name]) is not None
     ]

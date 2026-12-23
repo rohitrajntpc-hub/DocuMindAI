@@ -1,0 +1,20 @@
+import pytest
+
+from app.extraction.providers import LocalProvider
+from app.validation.invoice import validate
+
+BASE = "INVOICE\nVendor: QA Parts\nInvoice Number: R-01\nInvoice Date: 2026-04-10\nCurrency: INR"
+
+
+def analyze(text):
+    fields = LocalProvider().extract([BASE + "\n" + text])
+    original = fields.model_dump_json()
+    issues = {issue.code: issue.severity for issue in validate(fields, "IN").issues}
+    assert fields.model_dump_json() == original
+    return issues
+
+
+@pytest.mark.parametrize(("tax", "amount", "flagged"), [("5.00", "105.00", True), ("18.00", "118.00", False)])
+def test_printed_gst_rate_matches_whole_invoice_tax(tax, amount, flagged):
+    issues = analyze(f"Subtotal: 100.00\nTax Amount: {tax}\nTotal: {amount}\nGST Rate: 18%")
+    assert ("gst_rate_mismatch" in issues) == flagged

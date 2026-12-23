@@ -51,4 +51,5 @@ class InvoiceFields(BaseModel):
     payment_terms: ExtractedValue | None = None
     line_rounding: ExtractedValue | None = None
     supplier_state: ExtractedValue | None = None
+    gst_rate: ExtractedValue | None = None
     line_items: list[LineItem] | None = Field(default=None, max_length=MAX_LINE_ITEMS)

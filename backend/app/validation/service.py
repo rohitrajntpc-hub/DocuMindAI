@@ -37,6 +37,15 @@ def active_invoices(organization_id: UUID) -> Select[tuple[InvoiceRecord]]:
         )
         .exists()
     )
+    unclassified = (
+        select(ExtractionResult.id)
+        .where(
+            ExtractionResult.organization_id == organization_id,
+            ExtractionResult.document_version_id == DocumentVersion.id,
+            ExtractionResult.document_type.in_(("other", "unclassified")),
+        )
+        .exists()
+    )
     return (
         select(InvoiceRecord)
         .join(DocumentVersion, InvoiceRecord.document_version_id == DocumentVersion.id)
@@ -47,6 +56,7 @@ def active_invoices(organization_id: UUID) -> Select[tuple[InvoiceRecord]]:
             Document.organization_id == organization_id,
             Document.deleted_at.is_(None),
             ~has_newer_version,
+            ~unclassified,
         )
     )
 
@@ -173,6 +183,13 @@ def validate_version(
 ) -> InvoiceRecord:
     organization = db.get_one(Organization, organization_id, with_for_update=True)
     facts: InvoiceFacts = validate(fields, organization.validation_locale)
+    document_type = db.scalar(
+        select(ExtractionResult.document_type).where(
+            ExtractionResult.organization_id == organization_id,
+            ExtractionResult.document_version_id == version.id,
+        )
+    )
+    unclassified = document_type in {"other", "unclassified"}
     gstin = value(fields.vendor_gstin).upper()
     vendor_name = normalize(value(fields.vendor_name))
     vendor = db.scalar(
@@ -215,7 +232,11 @@ def validate_version(
     issues = [
         issue for issue in facts.issues if vendor is None or issue.code != "vendor_unverified"
     ]
-    if value(fields.po_number):
+    if unclassified:
+        issues.append(Issue(
+            "unclassified", "document_type", "warning", "Unclassified, needs human review."
+        ))
+    elif value(fields.po_number):
         issues.extend(
             Issue("po_discrepancy", "po_number", "warning", message[:250])
             for message in discrepancies(db, organization_id, fields)
@@ -250,7 +271,7 @@ def validate_version(
         )
         for position, line in enumerate(fields.line_items or [], start=1)
     )
-    duplicate_confidence = detect(db, invoice, version, fields)
+    duplicate_confidence = None if unclassified else detect(db, invoice, version, fields)
     risk = assess(
         issues, duplicate_confidence, fields, vendor is None and bool(gstin or vendor_name)
     )

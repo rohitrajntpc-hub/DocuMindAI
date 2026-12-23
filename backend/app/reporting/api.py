@@ -6,13 +6,12 @@ from uuid import UUID
 
 import pymupdf
 from fastapi import APIRouter, Depends, Response
-from sqlalchemy import func, select
-from sqlalchemy.orm import aliased
 
-from app.documents.models import Document, DocumentVersion
+from app.documents.models import Document
 from app.identity.api import Db, require_permission
 from app.identity.models import User
 from app.validation.models import InvoiceRecord
+from app.validation.service import active_invoices
 
 router = APIRouter(prefix="/organizations/{organization_id}", tags=["reports"])
 Reporter = Annotated[User, Depends(require_permission("reports:read"))]
@@ -31,29 +30,14 @@ def invoice_report(
     db: Db,
     reader: Reporter,
 ) -> Response:
-    candidate = aliased(DocumentVersion)
-    latest = (
-        select(func.max(candidate.number))
-        .where(candidate.document_id == Document.id, candidate.organization_id == organization_id)
-        .correlate(Document)
-        .scalar_subquery()
-    )
     query = (
-        select(
+        active_invoices(organization_id)
+        .with_only_columns(
             Document.title,
             InvoiceRecord.currency,
             InvoiceRecord.total,
             InvoiceRecord.invoice_date,
             Document.status,
-        )
-        .join(DocumentVersion, DocumentVersion.id == InvoiceRecord.document_version_id)
-        .join(Document, Document.id == DocumentVersion.document_id)
-        .where(
-            InvoiceRecord.organization_id == organization_id,
-            DocumentVersion.organization_id == organization_id,
-            Document.organization_id == organization_id,
-            Document.deleted_at.is_(None),
-            DocumentVersion.number == latest,
         )
         .order_by(Document.id)
         .limit(1000)

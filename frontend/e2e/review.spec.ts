@@ -1,17 +1,17 @@
 import { expect, type Page, test } from "@playwright/test";
 import { join } from "node:path";
 
-function invoicePdf(): Buffer {
+function invoicePdf(unclassified = false): Buffer {
   const text = [
-    "INVOICE",
+    unclassified ? "BILLING SUMMARY" : "INVOICE",
     "Vendor: Browser Test Vendor",
-    "Invoice Number: E2E-100",
+    unclassified ? "Reference: E2E-100" : "Invoice Number: E2E-100",
     "Invoice Date: 2026-01-01",
     "Description | Qty | Unit Price | Amount",
     "Paper | 2 | 50.00 | 100.00",
     "Subtotal: 100.00",
     "Tax Amount: 18.00",
-    "Total: 118.00",
+    unclassified ? "Total: 119.00" : "Total: 118.00",
     "Currency: INR",
   ];
   const stream =
@@ -165,4 +165,22 @@ test("sign up, sign in, upload, review and approve an invoice", async ({ page, r
       });
     }
   }
+});
+
+test("unclassified upload remains in review with arithmetic findings", async ({ page }) => {
+  await signUpAndSignBackIn(page);
+  await page.getByRole("button", { name: "Documents", exact: true }).click();
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: "unclassified-billing.pdf",
+    mimeType: "application/pdf",
+    buffer: invoicePdf(true),
+  });
+  await expect(page.getByText("Unclassified, needs human review.", { exact: true })).toBeVisible({
+    timeout: 65_000,
+  });
+  await expect(page.getByText("Subtotal plus tax differs from the invoice total.")).toBeVisible();
+  await page.getByLabel("Queue", { exact: true }).selectOption("needs_review");
+  await expect(page.getByRole("row").filter({ hasText: "unclassified-billing.pdf" })).toBeVisible();
+  await page.getByRole("button", { name: "Invoices", exact: true }).click();
+  await expect(page.getByRole("row").filter({ hasText: "unclassified-billing.pdf" })).toHaveCount(0);
 });

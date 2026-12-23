@@ -776,7 +776,13 @@ export function Documents({
                             ? ` · ${extraction.document_type.replaceAll("_", " ")}`
                             : ""}
                         </p>
-                        {extraction.outcome && <p>{extraction.outcome.replaceAll("_", " ")}</p>}
+                        {extraction.outcome && (
+                          <p>
+                            {extraction.outcome === "unclassified_needs_human_review"
+                              ? "Unclassified, needs human review."
+                              : extraction.outcome.replaceAll("_", " ")}
+                          </p>
+                        )}
                         {extraction.fields && (
                           <dl>
                             {Object.entries(extraction.fields).map(([name, field]) =>

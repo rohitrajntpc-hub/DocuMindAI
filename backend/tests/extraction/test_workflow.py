@@ -122,7 +122,7 @@ def test_gemini_null_candidate_falls_back_to_local(
         ("PURCHASE ORDER", "purchase_order"),
         ("PAYMENT RECEIPT", "receipt"),
         ("SERVICE AGREEMENT", "contract"),
-        ("MEETING MINUTES", "other"),
+        ("MEETING MINUTES", "unclassified"),
     ],
 )
 def test_pipeline_classifies_supported_document_headings(
@@ -135,8 +135,11 @@ def test_pipeline_classifies_supported_document_headings(
     result = run(path, "application/pdf", LocalProvider())
     assert result["document_type"] == category
     if category != "invoice":
-        assert result["notes"] == "manual_review"
-    if category in {"invoice", "receipt"}:
+        expected = (
+            "unclassified_needs_human_review" if category == "unclassified" else "manual_review"
+        )
+        assert result["notes"] == expected
+    if category in {"invoice", "receipt", "unclassified"}:
         assert result["fields"].vendor_name is not None
     else:
         assert result["fields"].vendor_name is None

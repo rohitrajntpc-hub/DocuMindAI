@@ -127,8 +127,6 @@ def finish(
     if document is None:
         job.status = "cancelled"
     elif state is not None and version is not None:
-        if state["document_type"] == "invoice":
-            validate_version(db, organization_id, version, state["fields"])
         db.add(
             ExtractionResult(
                 organization_id=organization_id,
@@ -140,6 +138,8 @@ def finish(
             )
         )
         db.flush()
+        if state["document_type"] in {"invoice", "unclassified"}:
+            validate_version(db, organization_id, version, state["fields"])
         db.add_all(
             ExtractedField(
                 organization_id=organization_id,

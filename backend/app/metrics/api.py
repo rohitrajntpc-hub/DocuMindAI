@@ -12,6 +12,7 @@ from app.extraction.models import ProcessingJob
 from app.identity.api import Db, require_permission
 from app.identity.models import AuditLog, User
 from app.validation.models import DuplicateMatch, InvoiceRecord
+from app.validation.service import active_invoices
 
 router = APIRouter(prefix="/organizations/{organization_id}", tags=["metrics"])
 Reader = Annotated[User, Depends(require_permission("organization:read"))]
@@ -65,13 +66,7 @@ def analytics(organization_id: UUID, db: Db, reader: Reader) -> Analytics:
         DocumentVersion.organization_id == organization_id,
         DocumentVersion.number == latest.c.number,
     )
-    invoices = (
-        select(InvoiceRecord.id)
-        .join(DocumentVersion, DocumentVersion.id == InvoiceRecord.document_version_id)
-        .join(latest, latest.c.document_id == DocumentVersion.document_id)
-        .join(Document, Document.id == DocumentVersion.document_id)
-        .where(*doc_scope, *eligible, InvoiceRecord.organization_id == organization_id)
-    )
+    invoices = active_invoices(organization_id).with_only_columns(InvoiceRecord.id)
     sums = dict(
         db.execute(
             select(InvoiceRecord.currency, func.sum(InvoiceRecord.total))

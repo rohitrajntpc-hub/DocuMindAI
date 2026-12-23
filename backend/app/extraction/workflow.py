@@ -57,7 +57,7 @@ def classify(state: ExtractionState) -> dict[str, object]:
     )
     if has_invoice_id and (has_issue_date or has_amount):
         return {"document_type": "invoice"}
-    return {"document_type": "other"}
+    return {"document_type": "unclassified"}
 
 
 def with_ocr_confidence(fields: InvoiceFields, pages: list[str]) -> InvoiceFields:
@@ -94,6 +94,12 @@ def run(path: Path, mime: str, provider: LLMProvider) -> ExtractionState:
                 "fields": LocalProvider().extract(state["pages"]),
                 "provider": "local",
                 "notes": "manual_review",
+            }
+        if state["document_type"] == "unclassified":
+            return {
+                "fields": LocalProvider().extract(state["pages"]),
+                "provider": "local",
+                "notes": "unclassified_needs_human_review",
             }
         if state["document_type"] != "invoice":
             return {"fields": InvoiceFields(), "provider": "local", "notes": "manual_review"}

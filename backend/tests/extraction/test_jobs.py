@@ -14,14 +14,20 @@ from app.extraction.models import ExtractionResult, ProcessingJob
 from app.extraction.providers import LocalProvider
 from app.extraction.workflow import run
 from app.identity.models import Organization, User
+from app.validation.models import ValidationIssue
+from app.validation.service import active_invoices
 
 
+@pytest.mark.parametrize("heading", ["INVOICE", "BILLING SUMMARY"])
 def test_job_claim_is_exclusive_and_completion_is_idempotent(
-    database: Engine, tmp_path: Path
+    database: Engine, tmp_path: Path, heading: str
 ) -> None:
     path = tmp_path / "invoice.pdf"
     with pymupdf.open() as pdf:
-        pdf.new_page().insert_text((40, 40), "INVOICE\nVendor: Example Supplies\nTotal: 118.00")
+        pdf.new_page().insert_text(
+            (40, 40),
+            f"{heading}\nVendor: Example Supplies\nSubtotal: 100.00\nTax: 17.00\nTotal: 118.00",
+        )
         pdf.save(path)
     with Session(database, expire_on_commit=False) as db:
         org = Organization(name="Queue tests")
@@ -56,14 +62,26 @@ def test_job_claim_is_exclusive_and_completion_is_idempotent(
         assert lease is not None
         assert claim(db, job_id, org.id) is None
         result = run(path, "application/pdf", LocalProvider())
-        result["notes"] = "provider_rate_limit"
+        if heading == "INVOICE":
+            result["notes"] = "provider_rate_limit"
         finish(db, job_id, org.id, uuid4(), state=result)
         assert db.scalar(select(ExtractionResult)) is None
         finish(db, job_id, org.id, lease, state=result)
         finish(db, job_id, org.id, lease, state=result)
         assert len(list(db.scalars(select(ExtractionResult)))) == 1
         assert db.get_one(Document, document.id).status == "needs_review"
-        assert db.get_one(ProcessingJob, job_id).provider_fallback_reason == "provider_rate_limit"
+        if heading == "INVOICE":
+            recorded = db.get_one(ProcessingJob, job_id)
+            assert recorded.provider_fallback_reason == "provider_rate_limit"
+        else:
+            extraction = db.scalar(select(ExtractionResult))
+            assert extraction.document_type == "unclassified"
+            assert extraction.notes == "unclassified_needs_human_review"
+            issues = {issue.code: issue.reason for issue in db.scalars(select(ValidationIssue))}
+            assert issues["unclassified"] == "Unclassified, needs human review."
+            assert "total_mismatch" in issues
+            assert not list(db.scalars(active_invoices(org.id)))
+
 
 
 def test_invalid_storage_key_fails_job_without_leaving_a_lease(

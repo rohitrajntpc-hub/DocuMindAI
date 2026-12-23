@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 
-from app.extraction.schema import ExtractedValue, InvoiceFields
+from app.extraction.schema import LOW_CONFIDENCE, ExtractedValue, InvoiceFields
 from app.validation.amount_words import rupees_in_words
 
 ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -171,6 +171,14 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
     def flag(code: str, field: str, reason: str, severity: str = "error") -> None:
         issues.append(Issue(code, field, severity, reason))
 
+    def arithmetic(
+        code: str, field: str, reason: str, *inputs: ExtractedValue | None
+    ) -> None:
+        if any(item is not None and item.evidence.confidence < LOW_CONFIDENCE for item in inputs):
+            flag(code, field, reason + " Low-confidence extraction needs human review.", "warning")
+        else:
+            flag(code, field, reason)
+
     required = ("vendor_name", "invoice_number", "invoice_date", "total", "currency")
     for name in required:
         if not value(getattr(fields, name)):
@@ -253,10 +261,16 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
         amounts[name] = amount
     subtotal, tax, total = amounts["subtotal"], amounts["tax_amount"], amounts["total"]
     if subtotal is not None and tax is not None and total is not None and subtotal + tax != total:
-        flag("total_mismatch", "total", "Subtotal plus tax differs from the invoice total.")
+        arithmetic(
+            "total_mismatch", "total", "Subtotal plus tax differs from the invoice total.",
+            fields.subtotal, fields.tax_amount, fields.total,
+        )
     spelled_total = rupees_in_words(value(fields.total_in_words)) if currency == "INR" else None
     if total is not None and spelled_total is not None and total != spelled_total:
-        flag("amount_words_mismatch", "total", "The amount in words differs from the figure.")
+        arithmetic(
+            "amount_words_mismatch", "total", "The amount in words differs from the figure.",
+            fields.total, fields.total_in_words,
+        )
 
     rate_text = value(fields.gst_rate)
     if (
@@ -269,17 +283,21 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
         expected_tax = (subtotal * rate / 100).quantize(CENTS, rounding=ROUND_HALF_UP)
         rounding_allowance = CENTS * max(0, len(fields.line_items or []) - 1)
         if rate <= 100 and abs(tax - expected_tax) > rounding_allowance:
-            flag(
+            arithmetic(
                 "gst_rate_mismatch",
                 "tax_amount",
                 "Tax differs from the amount implied by the printed invoice GST rate.",
+                fields.gst_rate, fields.subtotal, fields.tax_amount,
             )
 
     tax_parts = [
         amount for name in ("cgst", "sgst", "igst") if (amount := amounts[name]) is not None
     ]
     if tax_parts and tax is not None and sum(tax_parts, Decimal(0)) != tax:
-        flag("tax_mismatch", "tax_amount", "GST components differ from the stated tax.")
+        arithmetic(
+            "tax_mismatch", "tax_amount", "GST components differ from the stated tax.",
+            fields.tax_amount, fields.cgst, fields.sgst, fields.igst,
+        )
     if india and amounts["igst"] and (amounts["cgst"] or amounts["sgst"]):
         flag("mixed_gst", "tax_amount", "IGST appears alongside a CGST or SGST charge.", "warning")
     policy = value(fields.line_rounding).lower()
@@ -339,14 +357,18 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
                 context.prec = 40
                 expected_total = (quantity * price).quantize(CENTS, rounding=rounding)
             if expected_total != line_total:
-                flag(
+                arithmetic(
                     "line_mismatch",
                     f"line_items.{index}.total",
                     "Quantity times price differs from the line total.",
+                    line.quantity, line.unit_price, line.total,
                 )
     if subtotal is not None and line_totals and len(line_totals) == len(fields.line_items or []):
         if sum(line_totals, Decimal(0)) != subtotal:
-            flag("subtotal_mismatch", "subtotal", "Line totals differ from the stated subtotal.")
+            arithmetic(
+                "subtotal_mismatch", "subtotal", "Line totals differ from the stated subtotal.",
+                fields.subtotal, *(line.total for line in fields.line_items or []),
+            )
     if currency and not re.fullmatch(r"[A-Z]{3}", currency):
         flag("currency_format", "currency", "Use a three-letter currency code.", "warning")
         currency = ""

@@ -3,11 +3,10 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from app.extraction.schema import InvoiceFields
+from app.extraction.schema import LOW_CONFIDENCE, InvoiceFields
 from app.validation.invoice import Issue
 
 RiskLevel = Literal["low", "medium", "high"]
-LOW_CONFIDENCE = 0.65
 
 
 class RiskAssessment(BaseModel):
@@ -32,7 +31,11 @@ def assess(
         medium.append("A potential duplicate was found.")
     if "gstin_checksum" in codes:
         medium.append("GSTIN transcription or checksum needs review.")
-    if codes & {"total_mismatch", "subtotal_mismatch", "line_mismatch", "tax_mismatch"}:
+    if any(
+        issue.severity == "error"
+        and issue.code in {"total_mismatch", "subtotal_mismatch", "line_mismatch", "tax_mismatch"}
+        for issue in issues
+    ):
         high.append("Invoice amounts do not reconcile.")
     if "po_discrepancy" in codes:
         medium.append("Purchase order matching reported a discrepancy.")

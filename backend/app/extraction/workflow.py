@@ -14,7 +14,7 @@ from app.extraction.providers import (
     LocalProvider,
 )
 from app.extraction.schema import DocumentType, InvoiceFields
-from app.extraction.text import extract_text
+from app.extraction.text import OcrText, extract_text
 
 
 class ExtractionState(TypedDict, total=False):
@@ -38,7 +38,7 @@ def classify(state: ExtractionState) -> dict[str, object]:
         (
             "invoice",
             r"(?:(?:tax|commercial|sales|pro forma)\s+)?invoice"
-            r"(?=\s*$|[ \t]+[/–-]|[ \t]+page\b)",
+            r"(?=\s*$|[ \t]+[/â€“-]|[ \t]+page\b)",
         ),
         ("receipt", r"(?:(?:payment|sales|purchase)\s+)?receipt"),
         ("contract", r"(?:service\s+)?(?:agreement|contract)"),
@@ -58,6 +58,33 @@ def classify(state: ExtractionState) -> dict[str, object]:
     if has_invoice_id and (has_issue_date or has_amount):
         return {"document_type": "invoice"}
     return {"document_type": "other"}
+
+
+def with_ocr_confidence(fields: InvoiceFields, pages: list[str]) -> InvoiceFields:
+    if not any(isinstance(page, OcrText) for page in pages):
+        return fields
+
+    def cap(field: dict[str, Any] | None) -> None:
+        if field is None:
+            return
+        evidence = field["evidence"]
+        if evidence["page"] > len(pages):
+            return
+        page = pages[evidence["page"] - 1]
+        if isinstance(page, OcrText):
+            evidence["confidence"] = min(
+                evidence["confidence"], page.confidence_for(evidence["snippet"])
+            )
+
+    values = fields.model_dump()
+    for name, value in values.items():
+        if name == "line_items":
+            for line in value or []:
+                for item in line.values():
+                    cap(item)
+        else:
+            cap(value)
+    return InvoiceFields.model_validate(values)
 
 
 def run(path: Path, mime: str, provider: LLMProvider) -> ExtractionState:
@@ -88,4 +115,6 @@ def run(path: Path, mime: str, provider: LLMProvider) -> ExtractionState:
     workflow.add_edge("read", "classify")
     workflow.add_edge("classify", "extract")
     workflow.add_edge("extract", END)
-    return cast(ExtractionState, workflow.compile().invoke({"path": path, "mime": mime}))
+    result = cast(ExtractionState, workflow.compile().invoke({"path": path, "mime": mime}))
+    result["fields"] = with_ocr_confidence(result["fields"], result["pages"])
+    return result

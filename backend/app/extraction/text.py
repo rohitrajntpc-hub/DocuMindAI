@@ -2,12 +2,15 @@ import re
 import subprocess
 import tempfile
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from time import monotonic
+from typing import Self
 
 import pymupdf
 from PIL import Image, ImageOps, UnidentifiedImageError
+
+from app.extraction.schema import LOW_CONFIDENCE
 
 MAX_PAGES = 50
 MAX_PAGE_CHARS = 12_000
@@ -28,6 +31,57 @@ class OcrCandidate:
     text: str
     confidence: float
     characters: int
+    amount_confidence: dict[str, float] = field(default_factory=dict)
+
+
+class OcrText(str):
+    amount_confidence: dict[str, float]
+
+    def __new__(cls, text: str, amount_confidence: dict[str, float]) -> Self:
+        result = super().__new__(cls, text)
+        result.amount_confidence = amount_confidence
+        return result
+
+    def confidence_for(self, snippet: str) -> float:
+        return min(
+            (
+                score for line, score in self.amount_confidence.items()
+                if snippet in line or line in snippet
+            ),
+            default=1.0,
+        )
+
+
+NUMERIC_TOKEN = re.compile(r"^[($\u20ac\u00a3\u20b9+-]*\d[\d,.]*[%)]*\Z")
+
+
+def _numeric_row(line: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    words = line.split()
+    numbers = tuple(word for word in words if NUMERIC_TOKEN.fullmatch(word))
+    prefix = tuple(word.casefold() for word in words[: words.index(numbers[0])]) if numbers else ()
+    return prefix, numbers
+
+
+def _ocr_text(selected: OcrCandidate, variants: list[OcrCandidate]) -> OcrText:
+    rows: dict[tuple[str, ...], set[tuple[str, ...]]] = defaultdict(set)
+    ambiguous: set[tuple[str, ...]] = set()
+    for variant in variants:
+        seen: set[tuple[str, ...]] = set()
+        for line in variant.text.splitlines():
+            prefix, numbers = _numeric_row(line)
+            if not prefix:
+                continue
+            if prefix in seen:
+                ambiguous.add(prefix)
+            seen.add(prefix)
+            rows[prefix].add(numbers)
+
+    scores = dict(selected.amount_confidence)
+    for line in selected.text.splitlines():
+        prefix, _ = _numeric_row(line)
+        if prefix and prefix not in ambiguous and len(rows[prefix]) > 1:
+            scores[line] = min(scores.get(line, 1.0), LOW_CONFIDENCE - 0.01)
+    return OcrText(selected.text, scores)
 
 
 def _tesseract(path: Path, mode: int, timeout: float, *, tsv: bool = True) -> str:
@@ -39,7 +93,7 @@ def _tesseract(path: Path, mode: int, timeout: float, *, tsv: bool = True) -> st
 
 
 def _candidate(text: str) -> OcrCandidate:
-    lines: dict[tuple[str, ...], list[str]] = defaultdict(list)
+    lines: dict[tuple[str, ...], list[tuple[str, float]]] = defaultdict(list)
     confidence_sum = 0.0
     characters = 0
     for line in text.splitlines()[1:]:
@@ -50,13 +104,19 @@ def _candidate(text: str) -> OcrCandidate:
         score = float(cells[10])
         if score < 0:
             continue
-        lines[tuple(cells[1:5])].append(token)
+        lines[tuple(cells[1:5])].append((token, score))
         characters += len(token)
         confidence_sum += score * len(token)
+    rows: list[str] = []
+    amounts: dict[str, float] = {}
+    for words in lines.values():
+        row = " ".join(token for token, _ in words)
+        rows.append(row)
+        scores = [score / 100 for token, score in words if NUMERIC_TOKEN.fullmatch(token)]
+        if scores:
+            amounts[row] = min(amounts.get(row, 1.0), *scores)
     return OcrCandidate(
-        "\n".join(" ".join(words) for words in lines.values())[:MAX_PAGE_CHARS],
-        confidence_sum / max(1, characters),
-        characters,
+        "\n".join(rows)[:MAX_PAGE_CHARS], confidence_sum / max(1, characters), characters, amounts
     )
 
 
@@ -121,7 +181,9 @@ def _include_masthead(body: OcrCandidate, masthead: OcrCandidate) -> OcrCandidat
     )
     if confidence < body.confidence - 1:
         return body
-    return OcrCandidate((title + "\n" + body.text)[:MAX_PAGE_CHARS], confidence, count)
+    return OcrCandidate(
+        (title + "\n" + body.text)[:MAX_PAGE_CHARS], confidence, count, body.amount_confidence
+    )
 
 
 def run_ocr(path: Path) -> str:
@@ -194,10 +256,10 @@ def run_ocr(path: Path) -> str:
             header = deskewed.crop((0, 0, deskewed.width, max(1, deskewed.height // 11)))
             masthead = recognize(header, work, 11)
             if masthead and candidates:
-                return _include_masthead(_choose(candidates), masthead).text
+                return _ocr_text(_include_masthead(_choose(candidates), masthead), candidates)
 
     if candidates:
-        return _choose(candidates).text
+        return _ocr_text(_choose(candidates), candidates)
     if isinstance(last_error, subprocess.TimeoutExpired) or monotonic() >= deadline:
         raise OcrTimeout("ocr_timeout") from last_error
     raise ExtractionError("ocr_unavailable") from last_error
@@ -223,7 +285,9 @@ def extract_pdf(path: Path) -> list[str]:
                     image = Path(folder) / "page.png"
                     page.get_pixmap(matrix=pymupdf.Matrix(scale, scale)).save(image)
                     ocr_text = run_ocr(image)
-                    text = ocr_text if len(ocr_text) > len(text) else text
+                    if len(ocr_text) > len(text):
+                        pages.append(ocr_text)
+                        continue
                 pages.append(text[:MAX_PAGE_CHARS])
             return pages
     except (pymupdf.FileDataError, OSError, ValueError) as exc:

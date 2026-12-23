@@ -3,6 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 MAX_LINE_ITEMS = 200
+LOW_CONFIDENCE = 0.65
 
 DocumentType = Literal["invoice", "purchase_order", "receipt", "contract", "other"]
 

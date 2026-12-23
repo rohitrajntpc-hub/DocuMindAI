@@ -194,7 +194,9 @@ def test_pipeline_worker_terminal_or_retry_transition_keeps_document_consistent(
     def work(path, mime, provider):
         assert path.is_file() and isinstance(provider, LocalProvider)
         if case.startswith("ocr-timeout"):
-            text.run_ocr(path)
+            image = tmp_path / "timeout.png"
+            Image.new("L", (40, 30), "white").save(image)
+            text.run_ocr(image)
         error = {
             "soft-limit": SoftTimeLimitExceeded(),
             "io": OSError("Synthetic issue"),

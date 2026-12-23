@@ -1,6 +1,10 @@
+import re
 import subprocess
 import tempfile
+from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
+from time import monotonic
 
 import pymupdf
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -19,20 +23,155 @@ class OcrTimeout(ExtractionError):
     pass
 
 
-def run_ocr(path: Path) -> str:
-    try:
-        data = subprocess.run(
-            ["tesseract", str(path), "stdout", "--psm", "6"],
-            check=True,
-            capture_output=True,
-            timeout=OCR_TIMEOUT,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise OcrTimeout("ocr_timeout") from exc
-    except (OSError, subprocess.SubprocessError) as exc:
-        raise ExtractionError("ocr_unavailable") from exc
-    return data.stdout.decode("utf-8", errors="replace").strip()[:MAX_PAGE_CHARS]
+@dataclass(frozen=True)
+class OcrCandidate:
+    text: str
+    confidence: float
+    characters: int
 
+
+def _tesseract(path: Path, mode: int, timeout: float, *, tsv: bool = True) -> str:
+    command = ["tesseract", str(path), "stdout", "--psm", str(mode)]
+    if tsv:
+        command.append("tsv")
+    data = subprocess.run(command, check=True, capture_output=True, timeout=timeout)
+    return data.stdout.decode("utf-8", errors="replace")
+
+
+def _candidate(text: str) -> OcrCandidate:
+    lines: dict[tuple[str, ...], list[str]] = defaultdict(list)
+    confidence_sum = characters = 0
+    for line in text.splitlines()[1:]:
+        cells = line.split("\t", 11)
+        if len(cells) != 12 or cells[0] != "5" or not cells[11].strip():
+            continue
+        token = cells[11].strip()
+        score = float(cells[10])
+        if score < 0:
+            continue
+        lines[tuple(cells[1:5])].append(token)
+        characters += len(token)
+        confidence_sum += score * len(token)
+    return OcrCandidate(
+        "\n".join(" ".join(words) for words in lines.values())[:MAX_PAGE_CHARS],
+        confidence_sum / max(1, characters),
+        characters,
+    )
+
+
+def _deskew(image: Image.Image) -> int:
+    sample = image.copy()
+    sample.thumbnail((420, 560))
+    ink = ImageOps.invert(ImageOps.autocontrast(sample)).point(lambda n: 255 if n > 95 else 0)
+
+    def alignment(angle: int) -> int:
+        rotated = ink.rotate(angle, resample=Image.Resampling.BILINEAR)
+        rows = rotated.resize((1, rotated.height), Image.Resampling.BOX).tobytes()
+        return sum((left - right) ** 2 for left, right in zip(rows, rows[1:], strict=False))
+
+    return max(range(-15, 16), key=lambda angle: (alignment(angle), -abs(angle)))
+
+
+def _binarize(image: Image.Image) -> Image.Image:
+    histogram = image.histogram()
+    count = sum(histogram)
+    total = sum(level * n for level, n in enumerate(histogram))
+    left = weighted = cutoff = 0
+    best = 0.0
+    for level, n in enumerate(histogram):
+        left += n
+        weighted += level * n
+        if left and left < count:
+            right = count - left
+            delta = weighted / left - (total - weighted) / right
+            score = left * right * delta * delta
+            if score > best:
+                best, cutoff = score, level
+    return image.point(lambda value: 255 if value > cutoff else 0)
+
+
+def _choose(candidates: list[OcrCandidate]) -> OcrCandidate:
+    most_text = max(result.characters for result in candidates)
+    eligible = [result for result in candidates if result.characters >= 0.7 * most_text]
+    return max(eligible, key=lambda result: (result.confidence, result.characters))
+
+
+def run_ocr(path: Path) -> str:
+    deadline = monotonic() + 16.0
+    candidates: list[OcrCandidate] = []
+    last_error: subprocess.SubprocessError | OSError | None = None
+
+    def recognize(image: Image.Image, work: Path, mode: int) -> OcrCandidate | None:
+        nonlocal last_error
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            return None
+        image.save(work)
+        try:
+            return _candidate(_tesseract(work, mode, min(remaining, OCR_TIMEOUT)))
+        except (OSError, subprocess.SubprocessError) as exc:
+            last_error = exc
+            return None
+
+    with Image.open(path) as source:
+        image = ImageOps.grayscale(source)
+    with tempfile.TemporaryDirectory(prefix="documind-ocr-candidates-") as folder:
+        work = Path(folder) / "candidate.png"
+        baseline = recognize(image, work, 6)
+        if baseline:
+            candidates.append(baseline)
+
+        remaining = deadline - monotonic()
+        orientation = 0
+        if remaining > 0:
+            image.save(work)
+            try:
+                metadata = _tesseract(work, 0, min(2.0, remaining), tsv=False)
+                angle = re.search(r"Rotate:\s*(90|180|270)\b", metadata)
+                orientation = int(angle.group(1)) if angle else 0
+            except (OSError, subprocess.SubprocessError):
+                pass
+
+        if monotonic() < deadline:
+            oriented = image.rotate(-orientation, expand=True, fillcolor=255) if orientation else image
+            contrast = ImageOps.autocontrast(oriented, cutoff=1)
+            deskewed = contrast.rotate(_deskew(contrast), resample=Image.Resampling.BICUBIC, fillcolor=255)
+            scale = min(1.5, (MAX_IMAGE_PIXELS / (image.width * image.height)) ** 0.5)
+            variants = (
+                (oriented, 6),
+                (contrast, 6),
+                (_binarize(contrast), 6),
+                (deskewed, 6),
+                (oriented.resize(tuple(max(1, int(n * scale)) for n in oriented.size),
+                                 Image.Resampling.LANCZOS), 6),
+            )
+            for candidate_image, mode in variants:
+                if monotonic() >= deadline:
+                    break
+                if candidate_image is image:
+                    continue
+                result = recognize(candidate_image, work, mode)
+                if result:
+                    candidates.append(result)
+
+            header = deskewed.crop((0, 0, deskewed.width, max(1, deskewed.height // 11)))
+            masthead = recognize(header, work, 11)
+            if masthead and masthead.text and candidates:
+                body = _choose(candidates)
+                if masthead.text.casefold() not in body.text.casefold():
+                    weight = masthead.characters + body.characters
+                    combined = (
+                        body.confidence * body.characters + masthead.confidence * masthead.characters
+                    ) / max(1, weight)
+                    candidates.append(OcrCandidate(
+                        (masthead.text + "\n" + body.text)[:MAX_PAGE_CHARS], combined, weight,
+                    ))
+
+    if candidates:
+        return _choose(candidates).text
+    if isinstance(last_error, subprocess.TimeoutExpired) or monotonic() >= deadline:
+        raise OcrTimeout("ocr_timeout") from last_error
+    raise ExtractionError("ocr_unavailable") from last_error
 
 def extract_pdf(path: Path) -> list[str]:
     try:

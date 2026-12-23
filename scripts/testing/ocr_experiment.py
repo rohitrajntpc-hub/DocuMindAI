@@ -1,5 +1,7 @@
 """Compare OCR preprocessing on the frozen failed fixtures without changing production defaults."""
 import argparse
+import hashlib
+import mimetypes
 import json
 import re
 import subprocess
@@ -153,10 +155,21 @@ def compare(doc, root):
         return {"id": doc["id"], "pages": meta, "variants": result}
 
 
+def pipeline(doc, root):
+    path = root / doc["file"]
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == doc["sha256"]
+    try:
+        text = extract_text(path, mimetypes.guess_type(path)[0] or "image/jpeg")
+        return {"id": doc["id"], **assess(doc, text)}
+    except ExtractionError as error:
+        return {"id": doc["id"], "pass": False, "error": str(error)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--pipeline-only", action="store_true")
     args = parser.parse_args()
     root = args.root
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
@@ -166,8 +179,9 @@ def main():
         if set(record["errors"]) & {"classification", "evidence_not_in_reference"}:
             selected.append(doc)
     assert len(selected) == 29
+    evaluate = pipeline if args.pipeline_only else compare
     with ThreadPoolExecutor(args.workers) as pool:
-        for row in pool.map(lambda doc: compare(doc, root), selected):
+        for row in pool.map(lambda doc: evaluate(doc, root), selected):
             print(json.dumps(row), flush=True)
 
 

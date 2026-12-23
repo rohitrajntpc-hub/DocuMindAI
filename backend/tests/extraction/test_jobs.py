@@ -14,6 +14,7 @@ from app.extraction.models import ExtractionResult, ProcessingJob
 from app.extraction.providers import LocalProvider
 from app.extraction.workflow import run
 from app.identity.models import Organization, User
+from app.validation.api import invoice_register
 from app.validation.models import ValidationIssue
 from app.validation.service import active_invoices
 
@@ -70,6 +71,9 @@ def test_job_claim_is_exclusive_and_completion_is_idempotent(
         finish(db, job_id, org.id, lease, state=result)
         assert len(list(db.scalars(select(ExtractionResult)))) == 1
         assert db.get_one(Document, document.id).status == "needs_review"
+        register = invoice_register(org.id, db, user, limit=25, offset=0)
+        expected = [document.id] if heading == "INVOICE" else []
+        assert [row.document_id for row in register.items] == expected
         if heading == "INVOICE":
             recorded = db.get_one(ProcessingJob, job_id)
             assert recorded.provider_fallback_reason == "provider_rate_limit"
@@ -81,7 +85,6 @@ def test_job_claim_is_exclusive_and_completion_is_idempotent(
             assert issues["unclassified"] == "Unclassified, needs human review."
             assert "total_mismatch" in issues
             assert not list(db.scalars(active_invoices(org.id)))
-
 
 
 def test_invalid_storage_key_fails_job_without_leaving_a_lease(

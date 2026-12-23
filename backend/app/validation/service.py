@@ -37,12 +37,13 @@ def active_invoices(organization_id: UUID) -> Select[tuple[InvoiceRecord]]:
         )
         .exists()
     )
+    classification = aliased(ExtractionResult)
     unclassified = (
-        select(ExtractionResult.id)
+        select(classification.id)
         .where(
-            ExtractionResult.organization_id == organization_id,
-            ExtractionResult.document_version_id == DocumentVersion.id,
-            ExtractionResult.document_type.in_(("other", "unclassified")),
+            classification.organization_id == organization_id,
+            classification.document_version_id == DocumentVersion.id,
+            classification.document_type.in_(("other", "unclassified")),
         )
         .exists()
     )

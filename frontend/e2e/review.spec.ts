@@ -179,8 +179,8 @@ test("unclassified upload remains in review with arithmetic findings", async ({ 
     timeout: 65_000,
   });
   await expect(page.getByText("Subtotal plus tax differs from the invoice total.")).toBeVisible();
-  await page.getByLabel("Queue", { exact: true }).selectOption("needs_review");
+  await page.getByRole("combobox", { name: /queue/i }).selectOption("needs_review");
   await expect(page.getByRole("row").filter({ hasText: "unclassified-billing.pdf" })).toBeVisible();
   await page.getByRole("button", { name: "Invoices", exact: true }).click();
-  await expect(page.getByRole("row").filter({ hasText: "unclassified-billing.pdf" })).toHaveCount(0);
+  await expect(page.getByText("No invoices found.", { exact: true })).toBeVisible();
 });

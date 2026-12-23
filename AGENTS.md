@@ -1,6 +1,6 @@
 # DocuMind AI contributor guide
 
-Use PowerShell from the repository root. Copy .env.example to .env and populate local secrets. Use Docker Compose for Python 3.12 and Node 20 and keep all database migrations in backend/migrations.
+Use PowerShell from the repository root. Copy .env.example to .env and populate local secrets. Use Docker Compose for Python 3.12 and Node 24 and keep all database migrations in backend/migrations.
 
 - Run `docker compose config --quiet` to validate the Compose file.
 - Run `docker compose exec -T worker pytest` and `docker compose run --rm backend ruff check .`.

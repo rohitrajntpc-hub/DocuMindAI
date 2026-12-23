@@ -2,6 +2,8 @@
 
 DocuMind AI is a document processing application under development. The foundation includes React, FastAPI, PostgreSQL, Redis, local email capture, and Alembic migrations. See [completion status](docs/COMPLETION_STATUS.md) for audited milestone coverage and [deferred scope](docs/DEFERRED.md) for remaining work.
 
+**Not a substitute for accounting audit.** Keep financial sign-off with authorized reviewers.
+
 ## Windows development
 
 From the project directory in PowerShell, create local credentials once:
@@ -36,7 +38,7 @@ docker compose exec -T worker pytest
 docker compose build frontend
 ```
 
-For host development with Python 3.12 and Node 20, start PostgreSQL (host port 55432), Redis and MailHog with `docker compose up -d db redis mailhog`. From the repository root, create the backend virtual environment using the Python 3.12 interpreter (`python -m venv backend/.venv` when Python 3.12 is on PATH). From backend, install via `./.venv/Scripts/python.exe -m pip install -r requirements.txt -r requirements-auth.txt -r requirements-extraction.txt python-multipart==0.0.33`, run `./.venv/Scripts/python.exe -m alembic upgrade head`, then run `./.venv/Scripts/python.exe -m uvicorn app.main:app --reload`. In a separate PowerShell session from frontend, run `npm ci` and `npm run dev`.
+For host development with Python 3.12 and Node 24, start PostgreSQL (host port 55432), Redis and MailHog with `docker compose up -d db redis mailhog`. From the repository root, create the backend virtual environment using the Python 3.12 interpreter (`python -m venv backend/.venv` when Python 3.12 is on PATH). From backend, install via `./.venv/Scripts/python.exe -m pip install -r requirements.txt -r requirements-auth.txt -r requirements-extraction.txt python-multipart==0.0.33`, run `./.venv/Scripts/python.exe -m alembic upgrade head`, then run `./.venv/Scripts/python.exe -m uvicorn app.main:app --reload`. In a separate PowerShell session from frontend, run `npm ci` and `npm run dev`.
 
 ### Upgrade an existing local stack
 
@@ -48,7 +50,7 @@ The workspace opens to an API-backed dashboard with recent documents, approvals,
 
 ## Foundation verification
 
-The Python 3.12 and Node 20 images built successfully. Standard Compose startup returned HTTP 200 from the API, the frontend health proxy, and MailHog. Ruff and mypy passed in the backend container, and the foundation test suite passed (1 test).
+The Python 3.12 and Node 24 images built successfully. Standard Compose startup returned HTTP 200 from the API, the frontend health proxy, and MailHog. Ruff and mypy passed in the backend container, and the foundation test suite passed (1 test).
 
 ## Authentication and organizations
 

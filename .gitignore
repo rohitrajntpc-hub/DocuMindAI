@@ -16,3 +16,14 @@ test-results/
 /benchmark_data/
 /benchmark_results/
 /test_corpus/
+
+# Local credentials, uploads and release diagnostics
+*.pem
+*.key
+*.log
+logs/
+uploads/
+htmlcov/
+coverage/
+coverage.xml
+lcov.info

@@ -56,12 +56,14 @@ def test_job_claim_is_exclusive_and_completion_is_idempotent(
         assert lease is not None
         assert claim(db, job_id, org.id) is None
         result = run(path, "application/pdf", LocalProvider())
+        result["notes"] = "provider_rate_limit"
         finish(db, job_id, org.id, uuid4(), state=result)
         assert db.scalar(select(ExtractionResult)) is None
         finish(db, job_id, org.id, lease, state=result)
         finish(db, job_id, org.id, lease, state=result)
         assert len(list(db.scalars(select(ExtractionResult)))) == 1
         assert db.get_one(Document, document.id).status == "needs_review"
+        assert db.get_one(ProcessingJob, job_id).provider_fallback_reason == "provider_rate_limit"
 
 def test_invalid_storage_key_fails_job_without_leaving_a_lease(
     database: Engine, monkeypatch: pytest.MonkeyPatch

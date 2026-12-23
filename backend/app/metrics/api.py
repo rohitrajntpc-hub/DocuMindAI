@@ -32,6 +32,7 @@ class Analytics(BaseModel):
     total_by_currency: dict[str, Decimal]
     processing_seconds: float | None
     monthly: list[Trend]
+    provider_fallbacks: dict[str, int]
 
 
 class AuditEntry(BaseModel):
@@ -142,6 +143,22 @@ def analytics(organization_id: UUID, db: Db, reader: Reader) -> Analytics:
         .tuples()
         .all()
     )
+    fallback_reason = ProcessingJob.provider_fallback_reason
+    provider_fallbacks = dict(
+        db.execute(
+            select(fallback_reason, func.count())
+            .join(DocumentVersion, DocumentVersion.id == ProcessingJob.document_version_id)
+            .join(latest, latest.c.document_id == DocumentVersion.document_id)
+            .join(Document, Document.id == DocumentVersion.document_id)
+            .where(
+                *doc_scope,
+                *eligible,
+                ProcessingJob.organization_id == organization_id,
+                fallback_reason.is_not(None),
+            )
+            .group_by(fallback_reason)
+        ).tuples()
+    )
     return Analytics(
         statuses=counts,
         total_uploaded=sum(counts.values()),
@@ -150,6 +167,7 @@ def analytics(organization_id: UUID, db: Db, reader: Reader) -> Analytics:
             for status in ("needs_review", "confirmed", "approved", "rejected")
         ),
         duplicate_warnings=duplicates,
+        provider_fallbacks={reason: count for reason, count in provider_fallbacks.items() if reason},
         total_by_currency={code: amount for code, amount in sums.items() if amount is not None},
         processing_seconds=float(elapsed) if elapsed is not None else None,
         monthly=[

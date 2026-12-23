@@ -16,6 +16,7 @@ export type AnalyticsData = {
   total_uploaded: number;
   processed: number;
   duplicate_warnings: number;
+  provider_fallbacks?: Record<string, number>;
   monthly: Month[];
 };
 export type DocumentRow = {
@@ -176,6 +177,24 @@ export function Dashboard({
           </dl>
         </section>
       </div>
+      {analytics.provider_fallbacks && Object.keys(analytics.provider_fallbacks).length > 0 && (
+        <section className="panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Local extraction reasons</h2>
+              <p>Latest processed version per document</p>
+            </div>
+          </div>
+          <dl className="risk-summary">
+            {Object.entries(analytics.provider_fallbacks).sort().map(([reason, count]) => (
+              <div key={reason}>
+                <dt>{reason.replace(/^provider_/, "").replaceAll("_", " ")}</dt>
+                <dd>{count}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
       <section className="panel">
         <div className="panel-heading">
           <div>

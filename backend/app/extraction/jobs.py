@@ -151,6 +151,9 @@ def finish(
             for name, field in state["fields"].model_dump(mode="json").items()
             if name != "line_items" and field is not None
         )
+        reason = state.get("notes")
+        if state["provider"] == "local" and reason and reason.startswith("provider_"):
+            job.provider_fallback_reason = reason
         job.status = "completed"
         document.status = "needs_review"
     elif retry and job.attempts < MAX_ATTEMPTS:

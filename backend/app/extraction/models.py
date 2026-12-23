@@ -33,6 +33,7 @@ class ProcessingJob(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error_code: Mapped[str | None] = mapped_column(String(64))
+    provider_fallback_reason: Mapped[str | None] = mapped_column(String(64))
     lease_id: Mapped[UUID | None]
 
 

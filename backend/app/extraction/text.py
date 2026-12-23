@@ -40,7 +40,8 @@ def _tesseract(path: Path, mode: int, timeout: float, *, tsv: bool = True) -> st
 
 def _candidate(text: str) -> OcrCandidate:
     lines: dict[tuple[str, ...], list[str]] = defaultdict(list)
-    confidence_sum = characters = 0
+    confidence_sum = 0.0
+    characters = 0
     for line in text.splitlines()[1:]:
         cells = line.split("\t", 11)
         if len(cells) != 12 or cells[0] != "5" or not cells[11].strip():
@@ -133,17 +134,26 @@ def run_ocr(path: Path) -> str:
                 pass
 
         if monotonic() < deadline:
-            oriented = image.rotate(-orientation, expand=True, fillcolor=255) if orientation else image
+            oriented = (
+                image.rotate(-orientation, expand=True, fillcolor=255) if orientation else image
+            )
             contrast = ImageOps.autocontrast(oriented, cutoff=1)
-            deskewed = contrast.rotate(_deskew(contrast), resample=Image.Resampling.BICUBIC, fillcolor=255)
+            deskewed = contrast.rotate(
+                _deskew(contrast), resample=Image.Resampling.BICUBIC, fillcolor=255
+            )
             scale = min(1.5, (MAX_IMAGE_PIXELS / (image.width * image.height)) ** 0.5)
             variants = (
                 (oriented, 6),
                 (contrast, 6),
                 (_binarize(contrast), 6),
                 (deskewed, 6),
-                (oriented.resize(tuple(max(1, int(n * scale)) for n in oriented.size),
-                                 Image.Resampling.LANCZOS), 6),
+                (
+                    oriented.resize(
+                        tuple(max(1, int(n * scale)) for n in oriented.size),
+                        Image.Resampling.LANCZOS,
+                    ),
+                    6,
+                ),
             )
             for candidate_image, mode in variants:
                 if monotonic() >= deadline:
@@ -161,17 +171,23 @@ def run_ocr(path: Path) -> str:
                 if masthead.text.casefold() not in body.text.casefold():
                     weight = masthead.characters + body.characters
                     combined = (
-                        body.confidence * body.characters + masthead.confidence * masthead.characters
+                        body.confidence * body.characters
+                        + masthead.confidence * masthead.characters
                     ) / max(1, weight)
-                    candidates.append(OcrCandidate(
-                        (masthead.text + "\n" + body.text)[:MAX_PAGE_CHARS], combined, weight,
-                    ))
+                    candidates.append(
+                        OcrCandidate(
+                            (masthead.text + "\n" + body.text)[:MAX_PAGE_CHARS],
+                            combined,
+                            weight,
+                        )
+                    )
 
     if candidates:
         return _choose(candidates).text
     if isinstance(last_error, subprocess.TimeoutExpired) or monotonic() >= deadline:
         raise OcrTimeout("ocr_timeout") from last_error
     raise ExtractionError("ocr_unavailable") from last_error
+
 
 def extract_pdf(path: Path) -> list[str]:
     try:

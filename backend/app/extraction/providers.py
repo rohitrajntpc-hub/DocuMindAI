@@ -44,7 +44,8 @@ FIELD_NAMES = {
 
 
 LABELS = re.compile(
-    r"(?<!\S)(?:" + "|".join(f"(?P<{name}>{labels})" for name, labels in FIELD_NAMES.items())
+    r"(?<!\S)(?:"
+    + "|".join(f"(?P<{name}>{labels})" for name, labels in FIELD_NAMES.items())
     + r")[ \t]*[:#][ \t]*",
     re.IGNORECASE,
 )
@@ -108,18 +109,16 @@ class LocalProvider:
                 for position, match in enumerate(matches):
                     key = match.lastgroup
                     end = (
-                        matches[position + 1].start()
-                        if position + 1 < len(matches)
-                        else len(line)
+                        matches[position + 1].start() if position + 1 < len(matches) else len(line)
                     )
-                    value = line[match.end():end].strip()
+                    value = line[match.end() : end].strip()
                     if key is None or key in fields or not value:
                         continue
                     fields[key] = ExtractedValue(
                         value=value[:250],
                         evidence=Evidence(
                             page=index,
-                            snippet=line[match.start():end].strip()[:400],
+                            snippet=line[match.start() : end].strip()[:400],
                             confidence=0.7,
                         ),
                     )
@@ -147,7 +146,7 @@ class GeminiProvider:
                 for number, page in enumerate(pages, start=1)
             ]
         )
-        request = {
+        request: dict[str, object] = {
             "systemInstruction": {"parts": [{"text": GEMINI_PROMPT}]},
             "contents": [{"parts": [{"text": source}]}],
             "generationConfig": {"responseMimeType": "application/json"},
@@ -166,22 +165,30 @@ class GeminiProvider:
         try:
             result = InvoiceFields.model_validate_json(text)
         except ValidationError as error:
-            code = "provider_invalid_json" if error.errors()[0]["type"] == "json_invalid" else "provider_invalid_fields"
+            code = (
+                "provider_invalid_json"
+                if error.errors()[0]["type"] == "json_invalid"
+                else "provider_invalid_fields"
+            )
             raise GeminiFailure(code) from None
         return corroborate(result, pages)
 
     def _request(self, payload: dict[str, object]) -> httpx.Response:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        )
         deadline = monotonic() + 45
         reason = "provider_timeout"
         for attempt in range(3):
             remaining = deadline - monotonic()
             if remaining <= 0:
                 break
-            delay = float(2 ** attempt)
+            delay = float(2**attempt)
             try:
                 response = httpx.post(
-                    url, headers={"x-goog-api-key": self.key}, json=payload,
+                    url,
+                    headers={"x-goog-api-key": self.key},
+                    json=payload,
                     timeout=httpx.Timeout(min(18, remaining), connect=min(5, remaining)),
                 )
             except httpx.TimeoutException:

@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN, ROUND_HALF_UP, localcontext
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 
 from app.extraction.schema import ExtractedValue, InvoiceFields
 
@@ -15,15 +15,49 @@ CURRENCY_PREFIX = re.compile(r"^(INR|USD|EUR|GBP|₹|\$|€|£)\s*", re.I)
 # State codes used by the GST e-invoice supplier-state field.
 GST_STATES = {
     name: f"{code:02d}"
-    for code, name in enumerate((
-        "", "jammuandkashmir", "himachalpradesh", "punjab", "chandigarh", "uttarakhand",
-        "haryana", "delhi", "rajasthan", "uttarpradesh", "bihar", "sikkim",
-        "arunachalpradesh", "nagaland", "manipur", "mizoram", "tripura", "meghalaya",
-        "assam", "westbengal", "jharkhand", "odisha", "chhattisgarh", "madhyapradesh",
-        "gujarat", "damananddiu", "dadraandnagarhavelianddamananddiu", "maharashtra",
-        "", "karnataka", "goa", "lakshadweep", "kerala", "tamilnadu", "puducherry",
-        "andamanandnicobarislands", "telangana", "andhrapradesh", "ladakh",
-    ))
+    for code, name in enumerate(
+        (
+            "",
+            "jammuandkashmir",
+            "himachalpradesh",
+            "punjab",
+            "chandigarh",
+            "uttarakhand",
+            "haryana",
+            "delhi",
+            "rajasthan",
+            "uttarpradesh",
+            "bihar",
+            "sikkim",
+            "arunachalpradesh",
+            "nagaland",
+            "manipur",
+            "mizoram",
+            "tripura",
+            "meghalaya",
+            "assam",
+            "westbengal",
+            "jharkhand",
+            "odisha",
+            "chhattisgarh",
+            "madhyapradesh",
+            "gujarat",
+            "damananddiu",
+            "dadraandnagarhavelianddamananddiu",
+            "maharashtra",
+            "",
+            "karnataka",
+            "goa",
+            "lakshadweep",
+            "kerala",
+            "tamilnadu",
+            "puducherry",
+            "andamanandnicobarislands",
+            "telangana",
+            "andhrapradesh",
+            "ladakh",
+        )
+    )
     if name
 }
 GST_STATES.update({"odissa": "21", "orissa": "21", "newdelhi": "07", "pondicherry": "34"})
@@ -32,9 +66,29 @@ SYMBOL_CURRENCIES = {
     "€": {"EUR"},
     "£": {"GBP", "FKP", "GIP", "SHP"},
     "$": {
-        "USD", "AUD", "BBD", "BMD", "BND", "BSD", "BZD", "CAD", "FJD", "GYD",
-        "HKD", "JMD", "KYD", "LRD", "MXN", "NAD", "NZD", "SGD", "SBD", "SRD",
-        "TTD", "TWD", "XCD",
+        "USD",
+        "AUD",
+        "BBD",
+        "BMD",
+        "BND",
+        "BSD",
+        "BZD",
+        "CAD",
+        "FJD",
+        "GYD",
+        "HKD",
+        "JMD",
+        "KYD",
+        "LRD",
+        "MXN",
+        "NAD",
+        "NZD",
+        "SGD",
+        "SBD",
+        "SRD",
+        "TTD",
+        "TWD",
+        "XCD",
     },
 }
 
@@ -147,7 +201,11 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
         state = normalize(value(fields.supplier_state))
         state_code = state if state in GST_STATES.values() else GST_STATES.get(state)
         if state_code and state_code != gstin[:2]:
-            flag("gstin_state_mismatch", "vendor_gstin", "GSTIN differs from the printed supplier state.")
+            flag(
+                "gstin_state_mismatch",
+                "vendor_gstin",
+                "GSTIN differs from the printed supplier state.",
+            )
     if vendor:
         flag(
             "vendor_unverified",
@@ -173,7 +231,11 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
         if prefix and re.fullmatch(r"[A-Z]{3}", currency):
             marker = prefix.group(1).upper()
             if currency not in SYMBOL_CURRENCIES.get(marker, {marker}):
-                flag("currency_symbol_mismatch", field, "The printed currency conflicts with the invoice currency.")
+                flag(
+                    "currency_symbol_mismatch",
+                    field,
+                    "The printed currency conflicts with the invoice currency.",
+                )
 
     amounts = {}
     for name in ("subtotal", "tax_amount", "cgst", "sgst", "igst", "total"):
@@ -199,11 +261,17 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
     line_ids: set[int] = set()
     line_totals = []
     for index, line in enumerate(fields.line_items or [], start=1):
-        printed_id = re.match(r"^line\s*#?\s*(\d{1,9})\s*(?:[-:#)]|$)", value(line.description), re.I)
+        printed_id = re.match(
+            r"^line\s*#?\s*(\d{1,9})\s*(?:[-:#)]|$)", value(line.description), re.I
+        )
         if printed_id:
             identifier = int(printed_id.group(1))
             if identifier in line_ids:
-                flag("duplicate_line", f"line_items.{index}.description", "The printed line number is repeated.")
+                flag(
+                    "duplicate_line",
+                    f"line_items.{index}.description",
+                    "The printed line number is repeated.",
+                )
             line_ids.add(identifier)
         quantity = parse_quantity(value(line.quantity))
         price = parse_money(value(line.unit_price))
@@ -227,7 +295,9 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
         if line_total is None:
             flag("invalid_money", f"line_items.{index}.total", "Line total is missing or invalid.")
         if any(amount is not None and amount < 0 for amount in (price, line_total)):
-            flag("negative_line", f"line_items.{index}", "Check the negative line amount.", "warning")
+            flag(
+                "negative_line", f"line_items.{index}", "Check the negative line amount.", "warning"
+            )
         if line_total is not None:
             line_totals.append(line_total)
         if quantity is not None and price is not None and line_total is not None:

@@ -61,11 +61,7 @@ def process(job_id: str, org_id: str) -> None:
         organization = db.get_one(Organization, organization_id)
         opted_in = organization.external_ai_enabled
         provider: LLMProvider = LocalProvider()
-        if (
-            opted_in
-            and config.gemini_model
-            and config.gemini_api_key.get_secret_value()
-        ):
+        if opted_in and config.gemini_model and config.gemini_api_key.get_secret_value():
             provider = GeminiProvider(
                 config.gemini_api_key.get_secret_value(), config.gemini_model, redact
             )
@@ -80,7 +76,11 @@ def process(job_id: str, org_id: str) -> None:
     except ExtractionError as exc:
         with Session(engine()) as db:
             finish(
-                db, identity, organization_id, lease_id, error=str(exc),
+                db,
+                identity,
+                organization_id,
+                lease_id,
+                error=str(exc),
                 retry=isinstance(exc, OcrTimeout),
             )
         return

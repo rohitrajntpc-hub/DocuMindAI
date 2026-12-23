@@ -1,5 +1,6 @@
 """Release replay of 100 independently labeled clean invoices and 25 new faults."""
 import json
+import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -8,7 +9,7 @@ import pymupdf
 
 from app.extraction.providers import LocalProvider
 from app.extraction.schema import InvoiceFields
-from app.extraction.text import extract_text
+from app.extraction.text import ExtractionError, extract_text
 from app.extraction.workflow import run, with_ocr_confidence
 from app.validation.invoice import validate
 from fresh_faults import gstin
@@ -27,23 +28,27 @@ def clean_case(case):
     selected = extraction.get("document_type") == "invoice" and extraction.get("fields") is not None
     fields = InvoiceFields.model_validate(extraction["fields"]) if selected else None
     classification = extraction.get("document_type")
+    refresh_error = None
     if "--refresh-ocr" in sys.argv and (doc.get("mode") == "scanned" or not selected):
         path = ROOT / manifest / doc["file"]
         mime = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg",
                 ".jpeg": "image/jpeg"}[path.suffix.lower()]
-        if fields is None:
-            result = run(path, mime, LocalProvider())
-            classification = result["document_type"]
-            selected = classification in {"invoice", "unclassified"}
-            fields = result["fields"] if selected else None
-        else:
-            original = fields
-            fields = with_ocr_confidence(original, extract_text(path, mime))
-            for before, after in zip(_values(original), _values(fields), strict=True):
-                assert before == after, "Validation replay must preserve extracted values"
+        try:
+            if fields is None:
+                result = run(path, mime, LocalProvider())
+                classification = result["document_type"]
+                selected = classification in {"invoice", "unclassified"}
+                fields = result["fields"] if selected else None
+            else:
+                original = fields
+                fields = with_ocr_confidence(original, extract_text(path, mime))
+                for before, after in zip(_values(original), _values(fields), strict=True):
+                    assert before == after, "Validation replay must preserve extracted values"
+        except ExtractionError as error:
+            refresh_error = str(error)
     issues = validate(fields, "IN" if doc["bucket"] == "gst_invoice" else "US").issues if fields else []
     return {"id": doc["id"], "source": source, "selected": selected,
-            "document_type": classification,
+            "document_type": classification, "ocr_refresh_error": refresh_error,
             "issues": sorted({(issue.code, issue.severity) for issue in issues})}
 
 
@@ -70,8 +75,10 @@ def clean():
         if source == "HF":
             docs = [doc for doc in docs if doc.get("audit_bucket") == "HF"]
         cases.extend((manifest, run_dir, source, doc) for doc in docs[:limit])
-    with ThreadPoolExecutor(max_workers=3) as executor:
-        for result in executor.map(clean_case, cases):
+    start = int(os.environ.get("RELEASE_REPLAY_START", "0"))
+    workers = int(os.environ.get("RELEASE_REPLAY_WORKERS", "2"))
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        for result in executor.map(clean_case, cases[start:]):
             print(json.dumps(result), flush=True)
 
 

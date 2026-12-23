@@ -131,9 +131,12 @@ test("sign up, sign in, upload, review and approve an invoice", async ({ page, r
       { timeout: 50_000 },
     )
     .toBe(true);
+  await page.getByRole("button", { name: "Dashboard", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Local extraction reasons" })).toBeVisible();
+  await expect(page.getByText("opt in off", { exact: true })).toBeVisible();
+
   const screenshotDir = process.env.DOCUMIND_SCREENSHOTS;
   if (screenshotDir) {
-    await page.getByRole("button", { name: "Dashboard", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Recent documents" })).toBeVisible();
     await expect(page.getByRole("button", { name: "browser-test-invoice.pdf" })).toBeVisible();
     await page.getByRole("combobox", { name: "Color theme" }).selectOption("light");

@@ -157,7 +157,7 @@ def analytics(organization_id: UUID, db: Db, reader: Reader) -> Analytics:
                 fallback_reason.is_not(None),
             )
             .group_by(fallback_reason)
-        ).tuples()
+        ).tuples().all()
     )
     return Analytics(
         statuses=counts,

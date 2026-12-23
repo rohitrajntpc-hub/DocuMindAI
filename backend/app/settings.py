@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     clamav_port: int = 3310
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = ""
+    gemini_concurrency: int = Field(default=2, ge=1, le=8)
 
     @model_validator(mode="after")
     def production_settings(self) -> Self:

@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.documents.storage import LocalStorage
 from app.extraction.celery_app import celery
-from app.extraction.jobs import available, claim, finish
+from app.extraction.gemini_queue import provider_slot
+from app.extraction.jobs import MAX_ATTEMPTS, available, claim, finish
 from app.extraction.models import ProcessingJob
 from app.extraction.providers import GeminiProvider, LLMProvider, LocalProvider, redact
 from app.extraction.text import ExtractionError, OcrTimeout
@@ -63,7 +64,8 @@ def process(job_id: str, org_id: str) -> None:
         provider: LLMProvider = LocalProvider()
         if opted_in and config.gemini_model and config.gemini_api_key.get_secret_value():
             provider = GeminiProvider(
-                config.gemini_api_key.get_secret_value(), config.gemini_model, redact
+                config.gemini_api_key.get_secret_value(), config.gemini_model, redact,
+                slot=lambda: provider_slot(config.redis_url, config.gemini_concurrency),
             )
     try:
         path = LocalStorage(config.document_storage).path(version.storage_key)
@@ -92,6 +94,10 @@ def process(job_id: str, org_id: str) -> None:
         LOGGER.error("Unexpected extraction failure for job %s", identity)
         with Session(engine()) as db:
             finish(db, identity, organization_id, lease_id, error="processing_error", retry=True)
+        return
+    if result.get("notes") == "provider_capacity" and job.attempts < MAX_ATTEMPTS:
+        with Session(engine()) as db:
+            finish(db, identity, organization_id, lease_id, error="provider_capacity", retry=True)
         return
     if result.get("document_type") == "invoice" and isinstance(provider, LocalProvider):
         result["notes"] = "provider_not_configured" if opted_in else "provider_opt_in_off"

@@ -49,3 +49,39 @@ def test_only_transient_statuses_retry_and_reason_is_safe(monkeypatch, status, c
         GeminiProvider("fixture-key", "fixture-model", str).extract(["INVOICE"])
     assert len(calls) == attempts
     assert delays == [1, 2][: attempts - 1]
+
+
+def test_shared_lease_caps_provider_and_releases_capacity(monkeypatch):
+    from app.extraction.gemini_queue import provider_slot
+    from app.extraction.providers import GeminiFailure
+
+    held = set()
+
+    class FakeRedis:
+        def lock(self, name, *, timeout):
+            assert timeout > 45
+
+            class Lock:
+                def acquire(self, blocking):
+                    assert blocking is False
+                    if name in held:
+                        return False
+                    held.add(name)
+                    return True
+
+                def release(self):
+                    held.remove(name)
+
+            return Lock()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("app.extraction.gemini_queue.Redis.from_url", lambda url, **options: FakeRedis())
+    with provider_slot("redis://fixture", 1):
+        with pytest.raises(GeminiFailure, match="provider_capacity"):
+            with provider_slot("redis://fixture", 1):
+                pytest.fail("Provider ran beyond the configured cap")
+    with provider_slot("redis://fixture", 1):
+        assert len(held) == 1
+    assert not held

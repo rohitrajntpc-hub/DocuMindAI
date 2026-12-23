@@ -1,6 +1,7 @@
 import json
 import re
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from time import monotonic, sleep
 from typing import Protocol
 
@@ -136,10 +137,17 @@ class GeminiFailure(Exception):
 class GeminiProvider:
     name = "gemini"
 
-    def __init__(self, key: str, model: str, redact: Callable[[str], str]) -> None:
+    def __init__(
+        self,
+        key: str,
+        model: str,
+        redact: Callable[[str], str],
+        slot: Callable[[], AbstractContextManager[None]] | None = None,
+    ) -> None:
         self.key = key
         self.model = model
         self.redact = redact
+        self.slot = slot or nullcontext
 
     def extract(self, pages: list[str]) -> InvoiceFields:
         source = json.dumps(
@@ -153,7 +161,8 @@ class GeminiProvider:
             "contents": [{"parts": [{"text": source}]}],
             "generationConfig": {"responseMimeType": "application/json"},
         }
-        response = self._request(request)
+        with self.slot():
+            response = self._request(request)
         try:
             payload = response.json()
         except ValueError:

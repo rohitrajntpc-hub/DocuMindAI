@@ -31,7 +31,7 @@ def assess(
     elif duplicate_confidence is not None:
         medium.append("A potential duplicate was found.")
     if "gstin_checksum" in codes:
-        high.append("GSTIN validation failed.")
+        medium.append("GSTIN transcription or checksum needs review.")
     if codes & {"total_mismatch", "subtotal_mismatch", "line_mismatch", "tax_mismatch"}:
         high.append("Invoice amounts do not reconcile.")
     if "po_discrepancy" in codes:

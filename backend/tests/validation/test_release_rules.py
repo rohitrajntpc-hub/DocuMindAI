@@ -28,3 +28,11 @@ def test_printed_gst_rate_matches_whole_invoice_tax(tax, amount, flagged):
 def test_supported_amount_in_words_matches_figures_only_when_readable(words, flagged):
     issues = analyze(f"Subtotal: 100.20\nTax Amount: 0.00\nTotal: 100.20\nAmount in words: {words}")
     assert ("amount_words_mismatch" in issues) == flagged
+
+
+def test_ocr_format_findings_are_advisory_and_arithmetic_remains_blocking():
+    malformed = analyze("Subtotal: 100.00\nTax Amount: 0.00\nTotal: 1O0.00\nGSTIN: 27MISSPELLED0Z7")
+    assert malformed["invalid_money"] == "warning"
+    assert malformed["gstin_checksum"] == "warning"
+    inconsistent = analyze("Subtotal: 100.00\nTax Amount: 0.00\nTotal: 102.00")
+    assert inconsistent["total_mismatch"] == "error"

@@ -197,7 +197,7 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
     gstin = value(fields.vendor_gstin)
     india = locale == "IN"
     if gstin and india and not valid_gstin(gstin):
-        flag("gstin_checksum", "vendor_gstin", "GSTIN format or check digit is invalid.")
+        flag("gstin_checksum", "vendor_gstin", "GSTIN format or check digit is invalid.", "warning")
     elif gstin and india:
         state = normalize(value(fields.supplier_state))
         state_code = state if state in GST_STATES.values() else GST_STATES.get(state)
@@ -244,7 +244,10 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
         check_currency(raw, name)
         amount = parse_money(raw)
         if raw and amount is None:
-            flag("invalid_money", name, "Amount is invalid or has more than two decimal places.")
+            flag(
+                "invalid_money", name, "Amount is invalid or has more than two decimal places.",
+                "warning",
+            )
         amounts[name] = amount
     subtotal, tax, total = amounts["subtotal"], amounts["tax_amount"], amounts["total"]
     if subtotal is not None and tax is not None and total is not None and subtotal + tax != total:

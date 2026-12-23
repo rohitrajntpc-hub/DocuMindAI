@@ -1,8 +1,65 @@
-# DocuMind AI pre-release checklist
+# DocuMind AI release checklist
 
-**Verdict: NO-GO for production release.** A verified clean scan produces a blocking arithmetic finding. Four labeled FATURA invoices bypassed invoice validation because the classifier selected the other-document path. Rotation of the previously exposed local database password remains open.
+**Private GitHub push: GO.** The code, local verification and tracked-file audit are ready for a private repository. No push was run.
 
-## Financial validation
+**Production: NO-GO.** Four FATURA invoices now classify and run validation, but their locally extracted metadata still produces blocking findings. Hosted CI, external TLS and authenticated production SMTP are unverified.
+
+## Release blocker recheck
+
+| Item | Outcome | Evidence |
+| --- | --- | --- |
+| Previously exposed database credential | Resolved locally | The Settings attribute was introduced at `backend/app/settings.py:10` in `d1af145`. It was at line 13 when masking was added in `2d1ef80`. The sanitized incident record is `docs/KNOWN_ISSUES.md:8` at `bd463d9`. The original traceback was transient. Exact matches for both old DB passwords appeared only at `.env:3` and `.env:8` before rotation and did not appear in reachable or reflog history. Both roles now use independent, randomly generated 64-character values in the ignored environment file. Compose requires the variables and has no literal password defaults. |
+| Fresh reset and migrations | Pass | The requested default-project `docker compose down -v` removed its PostgreSQL and document volumes. Rebuild and startup passed. Explicit migration-role upgrade succeeded and current reported `0013_provider_fallback (head)`. Direct API health and readiness both returned HTTP 200. |
+| G663 false blocking arithmetic finding | Resolved | OCR variants read the quantity as both 1 and 4. The provider reported certainty even though its own source was OCR. Source evidence now limits confidence. The clean replay kept the values intact and classified the mismatch as a human-review warning. High-confidence mismatches remain errors. |
+| FATURA classification | Resolved | Real local OCR on the four source images reproduced missing colon delimiters after `Invoice #` and `Invoice number`. Shared ID parsing now recognizes those forms. The serial recheck classified all four as invoices and all reached validation. |
+| Unknown documents are reviewable | Backend and browser verified | Unclassified files retain extracted values, run validation, and appear in the Awaiting review queue with a specific finding. Provisional records are excluded from the invoice register, financial totals and reports. |
+| Invoice register query | Targeted recheck passed | The browser exposed a SQLAlchemy auto-correlation error in the new provisional-record filter. Two database regressions demonstrated it first and passed after the subquery was aliased in `24fc67b`. |
+| Credential and tracked-file audit | Pass | Exact comparisons found zero active credential matches in tracked files or Git history. The pattern scan flagged 12 historical locations and 7 tracked locations containing ordinary test-fixture literals. Ignore-only local candidates were kept separate. No tracked environment file, corpus directory or files at or above 20 MB. The tracked PDF is a generated demo. |
+| Git history and publication | Local only | No rewrite was needed for the old database credentials. No GitHub push was run. |
+
+## 100-invoice validation replay
+
+The same 92 authored-clean synthetic controls, four HF fixtures and four FATURA fixtures were used. Validation ran on all 100. Existing field values stayed frozen. Scanned evidence was refreshed where possible, and unrecognized documents were reprocessed locally. A serial retry resolved four FATURA and three HF OCR runs. HF B161 still timed out during refresh and was validated using its frozen extraction. The replay made no live Gemini calls.
+
+Synthetic false-flag rates use the 92 authored-clean documents. The all-source column is the frequency of each finding across all 100 documents. External fixture annotations do not establish that every source field is valid.
+
+| Rule | Synthetic flags | All-source flags | Blocking flags |
+| --- | ---: | ---: | ---: |
+| currency_format | 0/92 (0.0%) | 4/100 | 0/100 |
+| field_missing | 18/92 (19.6%) | 26/100 | 0/100 |
+| gstin_checksum | 9/92 (9.8%) | 9/100 | 0/100 |
+| invalid_date | 0/92 (0.0%) | 4/100 | 4/100 |
+| invalid_money | 2/92 (2.2%) | 10/100 | 0/100 |
+| invalid_quantity | 0/92 (0.0%) | 4/100 | 0/100 |
+| invoice_number | 0/92 (0.0%) | 4/100 | 4/100 |
+| line_mismatch | 1/92 (1.1%) | 1/100 | 0/100 |
+| required | 0/92 (0.0%) | 4/100 | 4/100 |
+| vendor_unverified | 92/92 (100.0%) | 96/100 | 0/100 |
+
+Zero synthetic controls received a blocking finding. Every rule above 5% of the controls remained advisory. The four FATURA invoices reached validation and received blocking findings for missing or malformed extracted fields. These findings leave representative external-invoice quality below the production gate.
+
+## Latest local verification
+
+| Check | Total | Passed | Failed | Skipped | Evidence |
+| --- | ---: | ---: | ---: | ---: | --- |
+| pytest --cov=app --cov-branch | 406 | 406 | 0 | 0 | Full suite across three disjoint groups, with 92% combined statement and branch coverage |
+| npm run test | 50 | 50 | 0 | 0 | Vitest, six files |
+| npx playwright test --workers=1 | 8 | 8 | 0 | 0 | Isolated Chromium run, 1.7 minutes |
+| ruff check . | — | — | — | — | Exit 0 on final source |
+| mypy app | — | — | — | — | Zero issues in 53 source files on final code |
+| npm run lint | — | — | — | — | Exit 0, including after the last browser test adjustment |
+| npm run typecheck | — | — | — | — | Exit 0 |
+| npm run build | — | — | — | — | Exit 0. The 628.97 kB bundle still emits a size warning. |
+
+The README smoke check used a fresh local clone, independent credentials and port overrides. PostgreSQL and Redis started, migrations reached head, and both health probes returned 200. The final invoice-register correction was applied to the test checkout and verified against the same fresh database. The final application and frontend verification used local services. Hosted GitHub Actions, external TLS and an authenticated production SMTP relay remain unverified.
+
+The first browser setup used the default CORS origin with an alternate port. That run was interrupted after origin errors were observed. The next run found the SQL regression and an incorrect queue locator. Both were corrected. In the subsequent 7/8 run, the signup API returned 202 in 19.7 seconds, and the dashboard assertion expired before sign-in completed. The upload-to-approval and unclassified review workflows passed in that run. A one-worker attempt during concurrent backend coverage was stopped after a timeout. The final isolated one-worker run passed all eight tests, including signup in 2.4 seconds.
+
+The earlier untracked `docs/TEST_REPORT.md` is committed as a historical QA snapshot. The secret scanner wrote redacted locations to the ignored `test_corpus/release-final-secret-locations.txt`. The eight reset-stack logs had zero detected credential patterns.
+
+## Earlier verification and baseline
+
+### Financial validation
 
 The 100-document replay used the same fixed extraction checkpoints before and after. It included 92 authored-clean synthetic invoices, four HuggingFace Katana invoices and four FATURA invoices. The classifier selected 96 for invoice validation. The requested sample_data directory was absent. The generated demo is separately stored under samples.
 

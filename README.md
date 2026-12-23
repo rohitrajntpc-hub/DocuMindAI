@@ -31,6 +31,8 @@ Invoke-RestMethod http://127.0.0.1:8000/health
 
 Open http://127.0.0.1:5173 for the web app, http://127.0.0.1:8000/docs for API documentation, and http://127.0.0.1:8025 for MailHog.
 
+When a second local stack publishes a different web port, set `PUBLIC_WEB_URL` and `CORS_ORIGINS` in that clone’s .env to its browser origin, then run `docker compose up -d --wait` to apply the settings. Set `DOCUMIND_WEB_URL` and `DOCUMIND_MAIL_URL` when running Playwright against the alternate ports.
+
 ```powershell
 docker compose run --rm backend ruff check .
 docker compose run --rm backend mypy app

@@ -31,4 +31,4 @@ The expanded selection ran against disposable PostgreSQL and Redis using `pytest
 | Production settings | Pass locally | Unsafe production settings rejected, cookie flags verified, foreign origins denied, and HTTP errors omit stack traces. |
 | Running configuration | Pass locally | Fresh frontend health proxy HTTP 200 with browser security headers. API debug false. External TLS and production SMTP were outside the local run. |
 
-The pattern scan reported zero gated history matches. Twelve historical locations were ordinary test-fixture literals. Disposable stack logs yielded zero matches. Rotation of the earlier exposed local database password remains open. [Known issues](KNOWN_ISSUES.md)
+The pattern scan reported zero gated history matches. Twelve historical locations were ordinary test-fixture literals. Disposable stack logs yielded zero matches. The subsequent release reset rotated both local database roles. The exact old values did not occur in reachable or reflog Git history before rotation. [Release checklist](RELEASE_CHECKLIST.md)

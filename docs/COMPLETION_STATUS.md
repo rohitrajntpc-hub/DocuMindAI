@@ -4,7 +4,7 @@ Audited against the original DocuMind AI brief and refreshed from the benchmark 
 
 ## Completion estimate
 
-**Completion % = 100 × (DONE tested + DONE untested + 0.5 × PARTIAL) ÷ total in-scope milestone feature rows.** MISSING and FAKE are included in the denominator and score zero. Every feature row has equal weight. The frontend page, database table, role and security inventories provide evidence without additional points. V2 runtime is outside the scope. The tested count is shown separately. These are scope estimates. The latest hardening run passed 383 backend, 50 component and 7 Playwright tests.
+**Completion % = 100 × (DONE tested + DONE untested + 0.5 × PARTIAL) ÷ total in-scope milestone feature rows.** MISSING and FAKE are included in the denominator and score zero. Every feature row has equal weight. The frontend page, database table, role and security inventories provide evidence without additional points. V2 runtime is outside the scope. The tested count is shown separately. These are scope estimates. The final verification passed 406 backend tests with 92% combined statement and branch coverage, 50 Vitest tests, and eight isolated Playwright tests. Browser reruns are documented in the release checklist.
 
 - **MVP (M0–M6) 77.1%** (27/35 points, 20/35 marked DONE and tested).
 - **V1 cumulative (M0–M8) 78.8%** (31.5/40 points, 24/40 marked DONE and tested).
@@ -14,7 +14,7 @@ Classification moved from DONE to PARTIAL after the live corpus showed 11 mislab
 
 ## Pre-release decision
 
-**NO-GO.** The release replay found one clean scanned invoice with a blocking arithmetic flag and four FATURA invoices that missed invoice classification. The milestone score uses the existing weighted feature rows. Release gates include the open historical credential rotation. Final local runs passed 400 backend tests with 92% combined statement and branch coverage, 50 Vitest tests, and seven Playwright tests. The expanded security subset passed 119 cases. [Release checklist](RELEASE_CHECKLIST.md)
+**Private GitHub push GO. Production NO-GO.** Both local DB credentials were rotated, G663's arithmetic mismatch is advisory, and all four FATURA samples classify and reach validation. The four FATURA samples still have blocking findings from local field extraction. One HF OCR refresh timed out and used frozen extraction for validation. Hosted CI, production TLS and authenticated SMTP still require verification. The milestone score retains the weighted feature-row formula above. [Release checklist](RELEASE_CHECKLIST.md)
 
 ## M0–M9 feature checklist
 

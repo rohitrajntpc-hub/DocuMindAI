@@ -79,6 +79,9 @@ async def request_log(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
     response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
     route = request.scope.get("route")
     template = getattr(route, "path", "[unmatched]")
     if template not in {"/health", "/ready"}:

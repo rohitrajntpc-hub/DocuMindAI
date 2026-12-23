@@ -1,12 +1,18 @@
 from pathlib import Path
 
-from pydantic import SecretStr
+from typing import Literal, Self
+from urllib.parse import urlsplit
+
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=("../.env", ".env"), extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=("../.env", ".env"), extra="ignore", hide_input_in_errors=True
+    )
+    app_environment: Literal["development", "production"] = "development"
 
     postgres_user: str = "documind"
     postgres_db: str = "documind"
@@ -34,6 +40,27 @@ class Settings(BaseSettings):
     clamav_port: int = 3310
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = ""
+
+    @model_validator(mode="after")
+    def production_settings(self) -> Self:
+        if self.app_environment != "production":
+            return self
+        if len(self.jwt_secret.get_secret_value()) < 32:
+            raise ValueError("Production requires a JWT secret of at least 32 characters.")
+        if len(self.postgres_password.get_secret_value()) < 24:
+            raise ValueError("Production requires a database password of at least 24 characters.")
+        if not self.cookie_secure or not self.auth_require_email_verification:
+            raise ValueError("Production requires secure cookies and email verification.")
+        for origin in [self.public_web_url, *self.cors_origins]:
+            parsed = urlsplit(origin)
+            if (
+                parsed.scheme != "https" or not parsed.hostname or parsed.username
+                or parsed.path or parsed.query or parsed.fragment or "*" in origin
+            ):
+                raise ValueError("Production requires explicit HTTPS origins.")
+        if self.public_web_url not in self.cors_origins:
+            raise ValueError("Production must allow its public HTTPS origin.")
+        return self
 
     @property
     def database_url(self) -> URL:

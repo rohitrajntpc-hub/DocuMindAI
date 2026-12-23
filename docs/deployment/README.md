@@ -4,7 +4,7 @@ For local Windows development, follow the project README. The production overrid
 
 ## Configure the production environment
 
-Use a private host and an HTTPS reverse proxy pointing to the frontend port on loopback. Set a unique database password, a random JWT secret of at least 32 bytes, the production PUBLIC_WEB_URL, an explicit CORS_ORIGINS list, and SMTP_HOST, SMTP_PORT, SMTP_USERNAME and SMTP_PASSWORD for an authenticated STARTTLS relay. Keep production environment files outside source control. The override forces secure refresh cookies. Deploy the API and reverse proxy on a trusted private container network because forwarded client addresses are accepted from that network.
+Use a private host and an HTTPS reverse proxy pointing to the frontend port on loopback. Set a unique database password, a random JWT secret of at least 32 bytes, the production PUBLIC_WEB_URL, an explicit CORS_ORIGINS list, and SMTP_HOST, SMTP_PORT, SMTP_USERNAME and SMTP_PASSWORD for an authenticated STARTTLS relay. Keep production environment files outside source control. The override forces secure refresh cookies. Set FORWARDED_ALLOW_IPS to the explicit trusted proxy addresses when forwarding client IPs across containers. Keep the proxy and API on a private network.
 
 ```powershell
 docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet

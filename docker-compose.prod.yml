@@ -16,6 +16,7 @@ services:
         condition: service_healthy
     ports: !reset []
     environment:
+      APP_ENVIRONMENT: production
       COOKIE_SECURE: "true"
       AUTH_REQUIRE_EMAIL_VERIFICATION: "true"
       POSTGRES_USER: ${BACKEND_POSTGRES_USER:?Set the non-owner backend database role}
@@ -25,7 +26,7 @@ services:
       SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--log-config", "logging.json", "--no-access-log", "--proxy-headers", "--forwarded-allow-ips=*"]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--log-config", "logging.json", "--no-access-log", "--proxy-headers", "--forwarded-allow-ips=${FORWARDED_ALLOW_IPS:-127.0.0.1}"]
     restart: unless-stopped
   frontend:
     restart: unless-stopped

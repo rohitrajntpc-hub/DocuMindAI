@@ -118,16 +118,25 @@ The Settings view includes CSV and PDF exports, organization membership, invoice
 
 ## Release verification
 
-```powershell
-Set-Location D:\DocuMindAI
+Run from the clone you want to verify, after creating and populating its local .env as above.
+
+~~~powershell
 docker compose up -d --build --wait
 Invoke-RestMethod http://127.0.0.1:8000/health
 Invoke-RestMethod http://127.0.0.1:8000/ready
-docker compose exec -T worker pytest tests/auth -x -q
-docker compose exec -T worker coverage run --source app --branch -m pytest -q
-docker compose exec -T worker coverage report
-```
+docker compose run --rm --no-deps --entrypoint alembic migrate current
+docker compose exec -T backend ruff check .
+docker compose exec -T backend mypy app
+docker compose exec -T worker pytest --cov=app --cov-branch
+Push-Location frontend
+npm ci
+npm run lint
+npm run typecheck
+npm run test
+npm run build
+npx playwright install chromium
+npx playwright test
+Pop-Location
+~~~
 
-The web app is available on port 5173 and MailHog on port 8025. The repository includes API and deployment notes, the CI workflow, synthetic samples, and a demo video script. The frontend suite lives in the frontend directory. See docs/DEFERRED.md for remaining scope and validation.
-
-Final local checks passed with 29 backend tests and 80% combined statement and branch coverage. The final auth suite had 10 passing tests, Vitest had two, and the isolated Chromium workflow passed registration, verification, upload, review and approval. Ruff, mypy, ESLint, Prettier, and the production frontend build passed.
+The migration service uses the migration database role. The API role has restricted privileges, including denial of direct access to Alembic metadata. The latest observed results and release verdict are in the [release checklist](docs/RELEASE_CHECKLIST.md). See [known limitations](docs/KNOWN_LIMITATIONS.md) for OCR and external-provider constraints.

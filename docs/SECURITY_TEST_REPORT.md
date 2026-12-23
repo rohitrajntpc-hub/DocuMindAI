@@ -17,3 +17,18 @@ Ran `pytest tests/security -x -q -v --tb=short` with the PowerShell Docker runne
 | Signed download expiry | `test_tenant_and_files.py::test_audit_download_ticket_expires` | Fresh signed ticket succeeds. Expired ticket returns 403. Downloads require the authenticated bearer and version-scoped ticket. | Former audit suite and protected document-download checks. |
 
 The suite also exercises active-invoice scoping and duplicate warnings after deletion and replacement. Separate tests cover Redis rate limiting, rejected cross-origin cookie requests, and database row isolation with the restricted API login.
+
+## Fresh-clone pre-release verification
+
+The expanded selection ran against disposable PostgreSQL and Redis using `pytest tests/security tests/auth tests/deployment tests/matrix/test_tenant_matrix.py tests/matrix/test_auth_matrix.py -q`. The first run had 117 passes and two failures on the analytics endpoint. SQLAlchemy needed to materialize result rows before constructing the fallback count mapping. Commit `4b112ad` corrected both failures. The repeated selection passed **119/119**, with zero failures and skips, in 445.08 seconds.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Tenant isolation | Pass | Foreign-resource and scoped list checks for documents, invoices, vendors, purchase orders, audit logs, reports, notifications and signed downloads. |
+| Backend role permissions | Pass | Five roles across seven major operations. Viewer is denied approval and deletion. |
+| Tokens and session | Pass | Modified and expired tokens rejected. Refresh reuse revokes the rotated session. Redis authentication rate limit exercised. |
+| Files and download | Pass | Fake PDF bytes rejected, traversal confined, oversized uploads rejected, and expired signed downloads denied. |
+| Production settings | Pass locally | Unsafe production settings rejected, cookie flags verified, foreign origins denied, and HTTP errors omit stack traces. |
+| Running configuration | Pass locally | Fresh frontend health proxy HTTP 200 with browser security headers. API debug false. External TLS and production SMTP were outside the local run. |
+
+The pattern scan reported zero gated history matches. Twelve historical locations were ordinary test-fixture literals. Disposable stack logs yielded zero matches. Rotation of the earlier exposed local database password remains open. [Known issues](KNOWN_ISSUES.md)

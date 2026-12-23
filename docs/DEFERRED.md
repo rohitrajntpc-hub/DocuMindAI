@@ -13,3 +13,9 @@ M0–M9 have implementations in this checkout. [Completion status](COMPLETION_ST
 - **Deployment and CI.** Production TLS, authenticated SMTP, backup/restore, representative load and hosted Actions were not run. No Git remote was configured in this checkout. The audit validated production Compose syntax and ran local/QA services. Real deployment validation requires a target environment and credentials.
 - **Database roles and credentials.** The local API uses a restricted login. The worker and migration runner still share the database owner. Worker grants and historic database-password rotation require a coordinated rollout with running clients.
 - **Demo data and V2.** The explicit CLI generated PDF and PNG fixtures. Optional demo-account database insertion was not run during this audit. Storage uses a local filesystem backend. V2 features remain in [ROADMAP.md](ROADMAP.md).
+
+## Pre-release follow-up
+
+- Add independent evidence checks for scanned line arithmetic and improve FATURA-style classification. Release evidence is recorded in [Known limitations](KNOWN_LIMITATIONS.md).
+- Verify the actual production reverse proxy, authenticated SMTP relay, account quotas and operational alert thresholds in an authorized deployment. Local configuration and fixture checks cannot certify a live environment.
+- Keep unpaid Gemini restricted to synthetic or public approved data. Tenant opt-in is off by default. [Gemini API terms](https://ai.google.dev/gemini-api/terms#data-use-unpaid)

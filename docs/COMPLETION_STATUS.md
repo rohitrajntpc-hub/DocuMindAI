@@ -12,6 +12,10 @@ Audited against the original DocuMind AI brief and refreshed from the benchmark 
 
 Classification moved from DONE to PARTIAL after the live corpus showed 11 mislabeled scanned receipts and photos. The milestone denominators and scoring weights are unchanged. The dashboard page was verified separately in the page inventory.
 
+## Pre-release decision
+
+**NO-GO.** The release replay found one clean scanned invoice with a blocking arithmetic flag and four FATURA invoices that missed invoice classification. The milestone score uses the existing weighted feature rows. Release gates include the open historical credential rotation. Final local runs passed 400 backend tests with 92% combined statement and branch coverage, 50 Vitest tests, and seven Playwright tests. The expanded security subset passed 119 cases. [Release checklist](RELEASE_CHECKLIST.md)
+
 ## M0–M9 feature checklist
 
 | Feature | Milestone | Status | Test coverage | Notes |

@@ -143,10 +143,15 @@ def test_pipeline_mocked_gemini_rejects_invalid_output_and_preserves_supported_e
         )
 
     monkeypatch.setattr(httpx, "post", post_mock)
+    monkeypatch.setattr("app.extraction.providers.sleep", lambda delay: None)
     result = run(path, "application/pdf", GeminiProvider("synthetic", "fixture", redact))
-    assert posted == ["application/json"]
+    assert posted == ["application/json"] * (3 if case == "timeout" else 1)
     if case in {"invalid-json", "unknown-field", "numeric-money", "timeout"}:
-        assert result["provider"] == "local" and result["notes"] == "provider_unavailable"
+        outcome = {
+            "invalid-json": "provider_invalid_json", "unknown-field": "provider_invalid_fields",
+            "numeric-money": "provider_invalid_fields", "timeout": "provider_timeout",
+        }
+        assert result["provider"] == "local" and result["notes"] == outcome[case]
         assert result["fields"].total.value == "1180.00"
     elif case == "missing":
         assert result["provider"] == "gemini"

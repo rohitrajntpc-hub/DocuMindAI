@@ -111,7 +111,7 @@ def test_gemini_null_candidate_falls_back_to_local(
     monkeypatch.setattr(httpx, "post", reply)
     result = run(path, "application/pdf", GeminiProvider("test-key", "test-model", str))
     assert result["provider"] == "local"
-    assert result["notes"] == "provider_unavailable"
+    assert result["notes"] == "provider_invalid_response"
     assert result["fields"].total is not None
 
 

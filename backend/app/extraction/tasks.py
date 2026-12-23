@@ -59,9 +59,10 @@ def process(job_id: str, org_id: str) -> None:
             return
         lease_id = job.lease_id
         organization = db.get_one(Organization, organization_id)
+        opted_in = organization.external_ai_enabled
         provider: LLMProvider = LocalProvider()
         if (
-            organization.external_ai_enabled
+            opted_in
             and config.gemini_model
             and config.gemini_api_key.get_secret_value()
         ):
@@ -92,6 +93,8 @@ def process(job_id: str, org_id: str) -> None:
         with Session(engine()) as db:
             finish(db, identity, organization_id, lease_id, error="processing_error", retry=True)
         return
+    if result.get("document_type") == "invoice" and isinstance(provider, LocalProvider):
+        result["notes"] = "provider_not_configured" if opted_in else "provider_opt_in_off"
     with Session(engine()) as db:
         finish(db, identity, organization_id, lease_id, state=result)
 

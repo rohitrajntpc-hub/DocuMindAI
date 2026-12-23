@@ -1,9 +1,11 @@
 import json
 import re
 from collections.abc import Callable
+from time import monotonic, sleep
 from typing import Protocol
 
 import httpx
+from pydantic import ValidationError
 
 from app.extraction.schema import MAX_LINE_ITEMS, Evidence, ExtractedValue, InvoiceFields, LineItem
 
@@ -126,6 +128,10 @@ class LocalProvider:
         return invoice
 
 
+class GeminiFailure(Exception):
+    """A stable provider reason safe to persist without upstream request details."""
+
+
 class GeminiProvider:
     name = "gemini"
 
@@ -141,23 +147,63 @@ class GeminiProvider:
                 for number, page in enumerate(pages, start=1)
             ]
         )
-        response = httpx.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent",
-            headers={"x-goog-api-key": self.key},
-            json={
-                "systemInstruction": {"parts": [{"text": GEMINI_PROMPT}]},
-                "contents": [{"parts": [{"text": source}]}],
-                "generationConfig": {"responseMimeType": "application/json"},
-            },
-            timeout=httpx.Timeout(25, connect=5),
-        )
-        response.raise_for_status()
+        request = {
+            "systemInstruction": {"parts": [{"text": GEMINI_PROMPT}]},
+            "contents": [{"parts": [{"text": source}]}],
+            "generationConfig": {"responseMimeType": "application/json"},
+        }
+        response = self._request(request)
         try:
-            text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
-        except (TypeError, KeyError, IndexError) as error:
-            raise ValueError("Unexpected Gemini response structure") from error
-        result = InvoiceFields.model_validate_json(text)
+            payload = response.json()
+        except ValueError:
+            raise GeminiFailure("provider_invalid_json") from None
+        try:
+            text = payload["candidates"][0]["content"]["parts"][0]["text"]
+        except (TypeError, KeyError, IndexError):
+            raise GeminiFailure("provider_invalid_response") from None
+        if not isinstance(text, str):
+            raise GeminiFailure("provider_invalid_response")
+        try:
+            result = InvoiceFields.model_validate_json(text)
+        except ValidationError as error:
+            code = "provider_invalid_json" if error.errors()[0]["type"] == "json_invalid" else "provider_invalid_fields"
+            raise GeminiFailure(code) from None
         return corroborate(result, pages)
+
+    def _request(self, payload: dict[str, object]) -> httpx.Response:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        deadline = monotonic() + 45
+        reason = "provider_timeout"
+        for attempt in range(3):
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                break
+            delay = float(2 ** attempt)
+            try:
+                response = httpx.post(
+                    url, headers={"x-goog-api-key": self.key}, json=payload,
+                    timeout=httpx.Timeout(min(18, remaining), connect=min(5, remaining)),
+                )
+            except httpx.TimeoutException:
+                reason = "provider_timeout"
+            except httpx.TransportError:
+                reason = "provider_transport_error"
+            else:
+                if response.is_success:
+                    return response
+                if response.status_code == 429:
+                    reason = "provider_rate_limit"
+                elif response.status_code in {500, 502, 503, 504}:
+                    reason = "provider_unavailable"
+                else:
+                    raise GeminiFailure("provider_request_rejected")
+                retry_after = response.headers.get("Retry-After", "")
+                if retry_after.isdecimal():
+                    delay = max(delay, float(retry_after))
+            if attempt == 2 or delay >= deadline - monotonic():
+                break
+            sleep(delay)
+        raise GeminiFailure(reason)
 
 
 def corroborate(result: InvoiceFields, pages: list[str]) -> InvoiceFields:

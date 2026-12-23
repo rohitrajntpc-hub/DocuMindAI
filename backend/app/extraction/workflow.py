@@ -6,7 +6,7 @@ import httpx
 from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
 
-from app.extraction.providers import LLMProvider, LocalProvider
+from app.extraction.providers import GeminiFailure, LLMProvider, LocalProvider
 from app.extraction.schema import DocumentType, InvoiceFields
 from app.extraction.text import extract_text
 
@@ -64,6 +64,9 @@ def run(path: Path, mime: str, provider: LLMProvider) -> ExtractionState:
             return {"fields": InvoiceFields(), "provider": "local", "notes": "manual_review"}
         try:
             result = provider.extract(state["pages"])
+        except GeminiFailure as error:
+            result = LocalProvider().extract(state["pages"])
+            return {"fields": result, "provider": "local", "notes": str(error)}
         except (httpx.HTTPError, ValidationError, KeyError, ValueError, IndexError):
             result = LocalProvider().extract(state["pages"])
             return {"fields": result, "provider": "local", "notes": "provider_unavailable"}

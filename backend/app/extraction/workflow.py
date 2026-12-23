@@ -6,7 +6,13 @@ import httpx
 from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
 
-from app.extraction.providers import GeminiFailure, LLMProvider, LocalProvider
+from app.extraction.providers import (
+    INVOICE_ID_LABEL,
+    INVOICE_ID_SEPARATOR,
+    GeminiFailure,
+    LLMProvider,
+    LocalProvider,
+)
 from app.extraction.schema import DocumentType, InvoiceFields
 from app.extraction.text import extract_text
 
@@ -40,7 +46,9 @@ def classify(state: ExtractionState) -> dict[str, object]:
     for kind, pattern in headings:
         if re.search(rf"(?im)^\s*{pattern}\b", first_page):
             return {"document_type": kind}
-    has_invoice_id = re.search(r"(?i)\binvoice[ \t]+(?:number|id|no\.?|#)[ \t]*[:#]", first_page)
+    has_invoice_id = re.search(
+        rf"(?im)^[ \t]*(?:{INVOICE_ID_LABEL}){INVOICE_ID_SEPARATOR}\S", first_page
+    )
     has_amount = re.search(r"(?im)^\s*(?:subtotal|tax amount|grand total)[ \t]*:", first_page)
     has_issue_date = re.search(
         r"(?im)^[ \t]*(?:invoice date|date of issue|issue date|issued on|billing date|date)"

@@ -24,6 +24,10 @@ GEMINI_PROMPT = (
     + json.dumps(InvoiceFields.model_json_schema(), separators=(",", ":"))
 )
 
+INVOICE_ID_LABEL = r"Invoice[ \t]+(?:No\.?|Number|ID|#)"
+LABEL_SEPARATOR = r"[ \t]*[:#][ \t]*"
+INVOICE_ID_SEPARATOR = rf"(?:{LABEL_SEPARATOR}|[ \t]+(?=[A-Z0-9][\w./-]*\d|\d))"
+
 FIELD_NAMES = {
     "total_in_words": r"(?:Total|Amount|Invoice Total) In Words",
     "gst_rate": r"(?:Invoice )?GST Rate",
@@ -31,7 +35,7 @@ FIELD_NAMES = {
     "line_rounding": r"(?:Line rounding|Line rounding method)",
     "vendor_name": r"Vendor(?: Name)?|Supplier|Sold by",
     "vendor_gstin": r"(?:Vendor )?GSTIN",
-    "invoice_number": r"Invoice (?:No\.?|Number|ID|#)",
+    "invoice_number": INVOICE_ID_LABEL,
     "invoice_date": r"Invoice Date|Issued on|Billing date|Date of issue|Issue date|Date",
     "due_date": r"Due Date|Payment due|Pay by",
     "po_number": r"(?:PO|Purchase Order) (?:No\.?|Number|#)",
@@ -48,8 +52,13 @@ FIELD_NAMES = {
 
 LABELS = re.compile(
     r"(?<!\S)(?:"
-    + "|".join(f"(?P<{name}>{labels})" for name, labels in FIELD_NAMES.items())
-    + r")[ \t]*[:#][ \t]*",
+    + "|".join(
+        f"(?P<{name}>(?:{labels})"
+        + (INVOICE_ID_SEPARATOR if name == "invoice_number" else LABEL_SEPARATOR)
+        + ")"
+        for name, labels in FIELD_NAMES.items()
+    )
+    + ")",
     re.IGNORECASE,
 )
 

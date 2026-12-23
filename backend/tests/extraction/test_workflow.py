@@ -214,3 +214,12 @@ def test_invoice_metadata_can_identify_a_document_without_a_title(tmp_path: Path
     assert result["document_type"] == "invoice"
     number = result["fields"].invoice_number
     assert number is not None and number.value == "ZX-920"
+
+@pytest.mark.parametrize("invoice_label", ["Invoice # ZX-545", "Invoice number ZX-545"])
+def test_invoice_identifies_explicit_id_without_a_colon(tmp_path: Path, invoice_label: str) -> None:
+    path = tmp_path / "billing.pdf"
+    create_pdf(path, f"Fixture Billing\n{invoice_label}\nDate : 2026-02-12\nTotal : 25.00")
+    output = run(path, "application/pdf", LocalProvider())
+    assert output["document_type"] == "invoice"
+    assert output["fields"].invoice_number is not None
+    assert output["fields"].invoice_number.value == "ZX-545"

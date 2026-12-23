@@ -245,7 +245,9 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
         amount = parse_money(raw)
         if raw and amount is None:
             flag(
-                "invalid_money", name, "Amount is invalid or has more than two decimal places.",
+                "invalid_money",
+                name,
+                "Amount is invalid or has more than two decimal places.",
                 "warning",
             )
         amounts[name] = amount
@@ -257,15 +259,19 @@ def validate(fields: InvoiceFields, locale: str) -> InvoiceFacts:
         flag("amount_words_mismatch", "total", "The amount in words differs from the figure.")
 
     rate_text = value(fields.gst_rate)
-    if india and subtotal is not None and tax is not None and re.fullmatch(
-        r"(?:100|[0-9]{1,2})(?:\.[0-9]{1,4})?\s*%", rate_text
+    if (
+        india
+        and subtotal is not None
+        and tax is not None
+        and re.fullmatch(r"(?:100|[0-9]{1,2})(?:\.[0-9]{1,4})?\s*%", rate_text)
     ):
         rate = Decimal(rate_text.rstrip("%").strip())
         expected_tax = (subtotal * rate / 100).quantize(CENTS, rounding=ROUND_HALF_UP)
         rounding_allowance = CENTS * max(0, len(fields.line_items or []) - 1)
         if rate <= 100 and abs(tax - expected_tax) > rounding_allowance:
             flag(
-                "gst_rate_mismatch", "tax_amount",
+                "gst_rate_mismatch",
+                "tax_amount",
                 "Tax differs from the amount implied by the printed invoice GST rate.",
             )
 

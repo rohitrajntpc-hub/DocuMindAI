@@ -1,4 +1,5 @@
 """Persist sanitized provider fallback reasons on processing jobs."""
+
 import sqlalchemy as sa
 from alembic import op
 

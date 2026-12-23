@@ -77,7 +77,9 @@ def test_shared_lease_caps_provider_and_releases_capacity(monkeypatch):
         def close(self):
             pass
 
-    monkeypatch.setattr("app.extraction.gemini_queue.Redis.from_url", lambda url, **options: FakeRedis())
+    monkeypatch.setattr(
+        "app.extraction.gemini_queue.Redis.from_url", lambda url, **options: FakeRedis()
+    )
     with provider_slot("redis://fixture", 1):
         with pytest.raises(GeminiFailure, match="provider_capacity"):
             with provider_slot("redis://fixture", 1):

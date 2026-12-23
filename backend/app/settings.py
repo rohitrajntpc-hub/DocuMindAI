@@ -1,5 +1,4 @@
 from pathlib import Path
-
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
@@ -55,8 +54,13 @@ class Settings(BaseSettings):
         for origin in [self.public_web_url, *self.cors_origins]:
             parsed = urlsplit(origin)
             if (
-                parsed.scheme != "https" or not parsed.hostname or parsed.username
-                or parsed.path or parsed.query or parsed.fragment or "*" in origin
+                parsed.scheme != "https"
+                or not parsed.hostname
+                or parsed.username
+                or parsed.path
+                or parsed.query
+                or parsed.fragment
+                or "*" in origin
             ):
                 raise ValueError("Production requires explicit HTTPS origins.")
         if self.public_web_url not in self.cors_origins:

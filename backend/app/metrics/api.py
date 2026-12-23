@@ -167,7 +167,9 @@ def analytics(organization_id: UUID, db: Db, reader: Reader) -> Analytics:
             for status in ("needs_review", "confirmed", "approved", "rejected")
         ),
         duplicate_warnings=duplicates,
-        provider_fallbacks={reason: count for reason, count in provider_fallbacks.items() if reason},
+        provider_fallbacks={
+            reason: count for reason, count in provider_fallbacks.items() if reason
+        },
         total_by_currency={code: amount for code, amount in sums.items() if amount is not None},
         processing_seconds=float(elapsed) if elapsed is not None else None,
         monthly=[

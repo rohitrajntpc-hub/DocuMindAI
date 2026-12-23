@@ -14,17 +14,22 @@ def analyze(text):
     return issues
 
 
-@pytest.mark.parametrize(("tax", "amount", "flagged"), [("5.00", "105.00", True), ("18.00", "118.00", False)])
+@pytest.mark.parametrize(
+    ("tax", "amount", "flagged"), [("5.00", "105.00", True), ("18.00", "118.00", False)]
+)
 def test_printed_gst_rate_matches_whole_invoice_tax(tax, amount, flagged):
     issues = analyze(f"Subtotal: 100.00\nTax Amount: {tax}\nTotal: {amount}\nGST Rate: 18%")
     assert ("gst_rate_mismatch" in issues) == flagged
 
 
-@pytest.mark.parametrize(("words", "flagged"), [
-    ("One rupee only", True),
-    ("One hundred rupees and twenty paise only", False),
-    ("As agreed", False),
-])
+@pytest.mark.parametrize(
+    ("words", "flagged"),
+    [
+        ("One rupee only", True),
+        ("One hundred rupees and twenty paise only", False),
+        ("As agreed", False),
+    ],
+)
 def test_supported_amount_in_words_matches_figures_only_when_readable(words, flagged):
     issues = analyze(f"Subtotal: 100.20\nTax Amount: 0.00\nTotal: 100.20\nAmount in words: {words}")
     assert ("amount_words_mismatch" in issues) == flagged

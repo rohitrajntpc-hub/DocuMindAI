@@ -65,6 +65,7 @@ def test_job_claim_is_exclusive_and_completion_is_idempotent(
         assert db.get_one(Document, document.id).status == "needs_review"
         assert db.get_one(ProcessingJob, job_id).provider_fallback_reason == "provider_rate_limit"
 
+
 def test_invalid_storage_key_fails_job_without_leaving_a_lease(
     database: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -64,7 +64,9 @@ def process(job_id: str, org_id: str) -> None:
         provider: LLMProvider = LocalProvider()
         if opted_in and config.gemini_model and config.gemini_api_key.get_secret_value():
             provider = GeminiProvider(
-                config.gemini_api_key.get_secret_value(), config.gemini_model, redact,
+                config.gemini_api_key.get_secret_value(),
+                config.gemini_model,
+                redact,
                 slot=lambda: provider_slot(config.redis_url, config.gemini_concurrency),
             )
     try:

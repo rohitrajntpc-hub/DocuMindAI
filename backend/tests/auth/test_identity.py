@@ -270,3 +270,16 @@ def test_finance_and_accountant_permissions_differ_by_organization(
         f"{scope}/purchasing/vendors", headers=actor_headers, json={"name": "Role test supplier"}
     ).status_code == (201 if can_approve else 403)
     assert client.get(f"{other_scope}/settings", headers=actor_headers).status_code == 200
+
+
+def test_secure_refresh_cookie_uses_required_browser_attributes(client, deliveries, settings):
+    register(client)
+    assert (
+        client.post("/auth/verify-email", json={"token": deliveries[EMAIL, "verify"]}).status_code
+        == 200
+    )
+    settings.cookie_secure = True
+    response = client.post("/auth/login", json={"email": EMAIL, "password": PASSWORD})
+    assert response.status_code == 200
+    cookie = response.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "secure" in cookie and "samesite=strict" in cookie

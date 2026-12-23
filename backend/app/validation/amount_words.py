@@ -1,19 +1,26 @@
 """Parse explicitly stated integer rupees and paise without guessing unknown words."""
+
 import re
 from decimal import Decimal
 
 SMALL = {
-    name: value for value, name in enumerate(
+    name: value
+    for value, name in enumerate(
         "zero one two three four five six seven eight nine ten eleven twelve thirteen "
         "fourteen fifteen sixteen seventeen eighteen nineteen".split()
     )
 }
-TENS = {name: value * 10 for value, name in enumerate(
-    "twenty thirty forty fifty sixty seventy eighty ninety".split(), 2
-)}
+TENS = {
+    name: value * 10
+    for value, name in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)
+}
 SCALES = {
-    "thousand": 1000, "lakh": 100_000, "lac": 100_000, "million": 1_000_000,
-    "crore": 10_000_000, "billion": 1_000_000_000,
+    "thousand": 1000,
+    "lakh": 100_000,
+    "lac": 100_000,
+    "million": 1_000_000,
+    "crore": 10_000_000,
+    "billion": 1_000_000_000,
 }
 
 

@@ -116,9 +116,9 @@ def _include_masthead(body: OcrCandidate, masthead: OcrCandidate) -> OcrCandidat
         return body
     count = body.characters + len(title.replace(" ", ""))
     title_count = count - body.characters
-    confidence = (
-        body.confidence * body.characters + masthead.confidence * title_count
-    ) / max(1, count)
+    confidence = (body.confidence * body.characters + masthead.confidence * title_count) / max(
+        1, count
+    )
     if confidence < body.confidence - 1:
         return body
     return OcrCandidate((title + "\n" + body.text)[:MAX_PAGE_CHARS], confidence, count)

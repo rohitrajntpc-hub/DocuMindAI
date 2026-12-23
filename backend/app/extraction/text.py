@@ -97,6 +97,33 @@ def _choose(candidates: list[OcrCandidate]) -> OcrCandidate:
     return max(eligible, key=lambda result: (result.confidence, result.characters))
 
 
+HEADING = re.compile(
+    r"^(?:(?:payment|sales|purchase) )?receipt$|"
+    r"^(?:(?:tax|commercial|sales|pro forma) )?invoice$|"
+    r"^purchase order$|^(?:service )?(?:contract|agreement)$",
+    re.I,
+)
+
+
+def _include_masthead(body: OcrCandidate, masthead: OcrCandidate) -> OcrCandidate:
+    if not masthead.text or masthead.confidence < 85:
+        return body
+    title = masthead.text.splitlines()[0].strip()
+    if not HEADING.fullmatch(title):
+        return body
+    body_lines = body.text.splitlines()[:8]
+    if any(HEADING.fullmatch(line.strip()) for line in body_lines):
+        return body
+    count = body.characters + len(title.replace(" ", ""))
+    title_count = count - body.characters
+    confidence = (
+        body.confidence * body.characters + masthead.confidence * title_count
+    ) / max(1, count)
+    if confidence < body.confidence - 1:
+        return body
+    return OcrCandidate((title + "\n" + body.text)[:MAX_PAGE_CHARS], confidence, count)
+
+
 def run_ocr(path: Path) -> str:
     deadline = monotonic() + 16.0
     candidates: list[OcrCandidate] = []
@@ -166,21 +193,8 @@ def run_ocr(path: Path) -> str:
 
             header = deskewed.crop((0, 0, deskewed.width, max(1, deskewed.height // 11)))
             masthead = recognize(header, work, 11)
-            if masthead and masthead.text and candidates:
-                body = _choose(candidates)
-                if masthead.text.casefold() not in body.text.casefold():
-                    weight = masthead.characters + body.characters
-                    combined = (
-                        body.confidence * body.characters
-                        + masthead.confidence * masthead.characters
-                    ) / max(1, weight)
-                    candidates.append(
-                        OcrCandidate(
-                            (masthead.text + "\n" + body.text)[:MAX_PAGE_CHARS],
-                            combined,
-                            weight,
-                        )
-                    )
+            if masthead and candidates:
+                return _include_masthead(_choose(candidates), masthead).text
 
     if candidates:
         return _choose(candidates).text

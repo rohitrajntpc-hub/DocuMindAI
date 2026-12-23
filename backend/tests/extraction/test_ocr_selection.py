@@ -19,3 +19,14 @@ def test_tsv_confidence_weights_words_and_keeps_line_evidence():
     assert result.text == "Total: 8.00\nDue"
     assert result.characters == 13
     assert 93 < result.confidence < 95
+
+
+def test_clear_document_title_is_preserved_when_body_confidence_is_nearly_equal():
+    from app.extraction.text import _include_masthead
+
+    body = OcrCandidate("Vendor: Parts Ltd.\nAmount due: 12.00", 96.3, 230)
+    title = OcrCandidate("PAYMENT RECEIPT", 95.7, 14)
+    result = _include_masthead(body, title)
+    assert result.text == "PAYMENT RECEIPT\n" + body.text
+    assert _include_masthead(body, OcrCandidate("PAYMENT RECEIPT", 49, 14)) == body
+    assert _include_masthead(body, OcrCandidate("Best offers", 99, 11)) == body

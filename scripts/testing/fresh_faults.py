@@ -81,11 +81,30 @@ def extracted(text):
 
 def main():
     output = Path(sys.argv[1])
-    index = 0
+    fresh = "--fresh" in sys.argv
+    index = 200 if fresh else 0
     for name, count in TESTS:
-        for i in range(count):
+        for i in range(5 if fresh else count):
             index += 1
             fields, lines, state, expected = invoice(index, name, i)
+            if fresh:
+                if name == "rounding":
+                    lines[0][1] = "1.25"
+                    lines[0][2] = f"{30 + i * 4}.02"
+                    amount = Decimal(lines[0][1]) * Decimal(lines[0][2])
+                    lines[0][3] = str(amount.quantize(AMOUNTS, rounding=ROUND_HALF_EVEN))
+                    assert Decimal(lines[0][3]) != amount.quantize(AMOUNTS, rounding=ROUND_HALF_UP)
+                if name == "duplicate_line":
+                    lines[1][0] = f"Line #001: Different product {index}"
+                if name == "gstin_state":
+                    state = "Tamil Nadu"
+                subtotal = sum(Decimal(row[3]) for row in lines)
+                tax = (subtotal * Decimal(".18")).quantize(AMOUNTS, rounding=ROUND_HALF_UP) if fields["currency"] == "INR" else Decimal("0.00")
+                fields.update(subtotal=str(subtotal), tax_amount=str(tax), total=str(subtotal + tax))
+                if fields["igst"] is not None:
+                    fields["igst"] = str(tax)
+                if name == "currency_symbol":
+                    fields["total"] = ("$" if fields["currency"] == "INR" else "EUR ") + fields["total"]
             labels = ("Vendor", "Invoice Number", "Invoice Date", "Due Date", "Currency", "GSTIN",
                       "Subtotal", "Tax Amount", "IGST", "Total")
             printed = ["INVOICE", f"Supplier state: {state}", "Document type: standard sale"]
@@ -95,18 +114,27 @@ def main():
             printed.append("Description | Qty | Unit Price | Amount")
             printed.extend(" | ".join(line) for line in lines)
             path = output / f"QA2-{index:03}.pdf"
-            with pymupdf.open() as pdf:
-                page = pdf.new_page()
-                page.insert_text((42, 48), "\n".join(printed), fontsize=12)
-                pdf.save(path, no_new_id=True)
+            if not path.exists():
+                with pymupdf.open() as pdf:
+                    page = pdf.new_page()
+                    page.insert_text((42, 48), "\n".join(printed), fontsize=12)
+                    pdf.save(path, no_new_id=True)
+            metadata = {
+                "supplier_state": extracted(state),
+                "line_rounding": extracted("half up to two places") if name == "rounding" else None,
+            }
+            metadata = {key: val for key, val in metadata.items() if key in InvoiceFields.model_fields}
             canonical = InvoiceFields(
+                **metadata,
                 **{name: extracted(value) for name, value in fields.items()},
                 line_items=[LineItem(description=extracted(row[0]), quantity=extracted(row[1]),
                                        unit_price=extracted(row[2]), total=extracted(row[3])) for row in lines],
             )
             actual = run(path, "application/pdf", LocalProvider())["fields"]
+            unchanged = actual.model_dump()
             canonical_codes = sorted({issue.code for issue in validate(canonical, "IN").issues})
             actual_codes = sorted({issue.code for issue in validate(actual, "IN").issues})
+            assert actual.model_dump() == unchanged
             print(json.dumps({
                 "id": path.stem, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                 "fault": name, "expected": sorted(expected), "canonical_codes": canonical_codes,
